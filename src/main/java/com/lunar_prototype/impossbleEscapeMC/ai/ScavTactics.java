@@ -11,6 +11,9 @@ import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Mob;
 import org.bukkit.util.Vector;
 
+import java.util.UUID;
+import java.util.function.Predicate;
+
 public class ScavTactics {
     private final Mob scav;
     private final ScavBrain brain;
@@ -196,6 +199,63 @@ public class ScavTactics {
         Vector direction = step.toVector().subtract(here.toVector()).setY(0);
         Vector facing = threat.toVector().subtract(here.toVector()).setY(0);
         return direction.dot(facing) <= .35 * direction.length() * facing.length();
+    }
+
+    private static final double FIRE_STRAFE_DISTANCE = 1.25;
+    private static final int FIRE_STRAFE_TICKS = 28;
+    private static final int FIRE_STRAFE_REST_TICKS = 10;
+    private Location fireStrafeDestination;
+    private UUID fireStrafeTarget;
+    private int fireStrafeUntil;
+    private int nextFireStrafe;
+    private int fireStrafeSide = Math.random() < .5 ? -1 : 1;
+
+    boolean continueFireStrafe(LivingEntity target, int now) {
+        if (fireStrafeDestination == null) return false;
+        Location here = scav.getLocation();
+        if (now < fireStrafeUntil && target != null && target.getUniqueId().equals(fireStrafeTarget)
+                && fireStrafeDestination.equals(directTarget) && here.getWorld() == fireStrafeDestination.getWorld()
+                && target.getWorld() == here.getWorld()
+                && clearLine(fireStrafeDestination.clone().add(0, scav.getEyeHeight(), 0), target.getEyeLocation())
+                && moveDirectTo(fireStrafeDestination, 1)) return true;
+
+        cancelFireStrafe(now);
+        return false;
+    }
+
+    boolean startFireStrafe(LivingEntity target, Location anchor, Predicate<Location> allowed, int now) {
+        if (now < nextFireStrafe || !scav.isOnGround()) return false;
+        Location here = scav.getLocation();
+        Location threat = target.getEyeLocation();
+        if (here.getWorld() != threat.getWorld()) return false;
+        Vector toward = threat.toVector().subtract(here.toVector()).setY(0);
+        if (toward.lengthSquared() < .04) return false;
+        Vector across = new Vector(-toward.getZ(), 0, toward.getX()).normalize().multiply(FIRE_STRAFE_DISTANCE);
+        // 一度決めた行き先は区間の終わりまで維持する。失敗した場合だけ反対側を試す。
+        for (int side : new int[] {fireStrafeSide, -fireStrafeSide}) {
+            Location middle = here.clone().add(across.clone().multiply(side * .5));
+            Location destination = here.clone().add(across.clone().multiply(side));
+            if (destination.distanceSquared(anchor) > 1.75 * 1.75 || !allowed.test(destination)
+                    || !TacticalPositioning.walkableStraight(here, destination)
+                    || !clearLine(middle.add(0, scav.getEyeHeight(), 0), threat)
+                    || !clearLine(destination.clone().add(0, scav.getEyeHeight(), 0), threat)
+                    || !moveDirectTo(destination, 1)) continue;
+            fireStrafeDestination = destination;
+            fireStrafeTarget = target.getUniqueId();
+            fireStrafeUntil = now + FIRE_STRAFE_TICKS;
+            fireStrafeSide = -side;
+            return true;
+        }
+        nextFireStrafe = now + FIRE_STRAFE_REST_TICKS;
+        return false;
+    }
+
+    void cancelFireStrafe(int now) {
+        if (fireStrafeDestination == null) return;
+        if (fireStrafeDestination.equals(directTarget)) endStrafe();
+        fireStrafeDestination = null;
+        fireStrafeTarget = null;
+        nextFireStrafe = now + FIRE_STRAFE_REST_TICKS;
     }
 
     /** 至近弾を認識してから、実際に横へ歩いている個体だけが時々跳ぶ。 */

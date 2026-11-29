@@ -521,6 +521,7 @@ public class ScavController {
         String raidSessionId = ScavSpawner.getRaidSessionId(scav.getUniqueId());
         LivingEntity target = scav.getTarget();
         boolean canSeeTarget = false;
+        boolean openingContact = false;
 
         decayAlertness();
         vision.setAlertness(alertness);
@@ -582,6 +583,7 @@ public class ScavController {
         if (target != null) {
             canSeeTarget = vision.checkTrackingVision(target);
             int nowTick = Bukkit.getCurrentTick();
+            openingContact = canSeeTarget && (!sawTargetLastStep || !target.getUniqueId().equals(lastVisibleTargetId));
             boolean freshSighting = !target.getUniqueId().equals(lastVisibleTargetId)
                     || nowTick - lastTargetVisibleTick > REACQUIRE_TICKS;
             boolean closeReacquire = !freshSighting && target.getWorld() == scav.getWorld()
@@ -795,6 +797,7 @@ public class ScavController {
             tactics.stopMoving();
         }
         if (tactics.getPeekPhase() > 0) {
+            tactics.cancelFireStrafe(sightTick);
             movementStability.clearMovement();
             doorway.openOnly(scav, tactics);
             tactics.handlePeekManeuver(canSeeTarget, System.currentTimeMillis() >= fireHoldUntil, this::applyShotAimToEntity,
@@ -837,7 +840,8 @@ public class ScavController {
         boolean positioned = passingDoor || !fetchingAmmo && !assisting && pursuitSteps == 0 && !retreatingToCover
                 && (recoveringSight || isEngaged(canSeeTarget) || withdrawal.active() || Bukkit.getCurrentTick() < withdrawUntilTick
                     || "WITHDRAW".equals(brain.getCurrentModeName()))
-                && handlePositioning(target, canSeeTarget);
+                && handlePositioning(target, canSeeTarget, openingContact, !needsReload);
+        if (passingDoor || !positioned) tactics.cancelFireStrafe(sightTick);
         // 専用の経路・遮蔽移動が優先。通常移動に戻る時に古い指示を持ち越さない。
         if (positioned || fetchingAmmo || retreatingToCover || assisting || (target == null && lastKnownLocation == null)) {
             movementStability.clearMovement();
@@ -1733,7 +1737,7 @@ public class ScavController {
     /**
      * 選んだ立ち位置へ向かい、着いたらその場所の種類に応じて戦う。相手の位置が分からなければfalse
      */
-    private boolean handlePositioning(LivingEntity target, boolean canSeeTarget) {
+    private boolean handlePositioning(LivingEntity target, boolean canSeeTarget, boolean openingContact, boolean canFight) {
         Location threat = canSeeTarget && target != null ? target.getEyeLocation()
                 : lastKnownLocation != null ? lastKnownLocation.clone().add(0, 1.6, 0) : null;
         if (threat == null || threat.getWorld() != scav.getWorld()) {
@@ -1744,7 +1748,14 @@ public class ScavController {
         int now = Bukkit.getCurrentTick();
         String mode = now < withdrawUntilTick ? "WITHDRAW"
                 : recoveringSight || now < reengageUntilTick ? TacticalPositioning.MODE_ENGAGE : brain.getCurrentModeName();
-        if (withdrawal.active() || "WITHDRAW".equals(mode)) return handleWithdrawal(threat, canSeeTarget, now);
+        if (withdrawal.active() || "WITHDRAW".equals(mode)) {
+            tactics.cancelFireStrafe(now);
+            return handleWithdrawal(threat, canSeeTarget, now);
+        }
+        boolean canStrafe = canSeeTarget && target != null && canFight;
+        if (canStrafe && tactics.continueFireStrafe(target, now)) return true;
+        tactics.cancelFireStrafe(now);
+        if (canStrafe && openingContact && startFireStrafe(target, scav.getLocation(), now)) return true;
         TacticalPositioning.Spot spot = positioning.update(threat, mode, brain.getEngagementRange(), squad.getNearbyAllies());
         if (spot == null) return false;
 
@@ -1767,9 +1778,8 @@ public class ScavController {
                     return false;
                 }
             } else if (closeFight) {
-                // 近くで見えている相手に背中を向けて回り込むと撃ち返せないので、立ち位置へ向かうのをやめてその場で撃ち合う
-                scav.getPathfinder().stopPathfinding();
-                tactics.stopMoving();
+                // 背中を向けて回り込む前に、撃ち返せる方向へ一歩ずれる。
+                if (!canStrafe || !startFireStrafe(target, here, now)) tactics.stopMoving();
             } else {
                 // 見えていない間の移動は小走りにする (撃たれない場所を移るのに時間をかけると、待っているだけに見える)
                 tactics.cancelDirectMove();
@@ -1792,9 +1802,7 @@ public class ScavController {
             case FIRE -> {
                 if (canSeeTarget) {
                     positionNoSightSteps = 0;
-                    // 止まって撃つ (小刻みに横へずれると、揺れて見える上に当たらなくなる)。
-                    // 撃たれて位置を変える時は、選び直しで別の場所へ移る
-                    tactics.stopMoving();
+                    if (!canStrafe || !startFireStrafe(target, spot.stand(), now)) tactics.stopMoving();
                 } else {
                     // 撃てるはずの位置から見えない (相手が動いた): しばらく待って選び直す
                     tactics.stopMoving();
@@ -1808,7 +1816,7 @@ public class ScavController {
                 }
             }
             case COVER_PEEK -> {
-                tactics.stopMoving();
+                if (!canStrafe || !startFireStrafe(target, spot.stand(), now)) tactics.stopMoving();
                 if (!canSeeTarget) {
                     preAimAtThreat();
                     // 撃てない間 (リロード・ボルト操作など) は顔を出さずに待つ
@@ -1826,6 +1834,10 @@ public class ScavController {
             }
         }
         return true;
+    }
+
+    private boolean startFireStrafe(LivingEntity target, Location anchor, int now) {
+        return tactics.startFireStrafe(target, anchor, point -> bossPost == null || withinBossPost(point), now);
     }
 
     /** 撤退中は近距離の撃ち合い停止より、評価済みの遮蔽への移動を優先する。 */
