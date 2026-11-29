@@ -20,7 +20,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class MarketRaidAccessTest {
     static class Raids extends RaidModule {
         boolean active;
-        Raids() { super(null,null,null,null,null,()->null,null,null,()->null,()->null,()->null,null,null,null); }
+        Raids() { super(null,null,null,null,null,()->null,null,null,()->null,()->null,()->null,null,null,null, null); }
         @Override public boolean isInRaid(Player player) { return active; }
     }
 

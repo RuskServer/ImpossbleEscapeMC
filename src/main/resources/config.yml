@@ -85,4 +85,9 @@ di:
   debug: false
 
 # リソースパックの compiler_improved でスキンを生成する銃ID
-gun-skins: [ak74, m4a1]
+gun-skins: [ak74, m4a1, mp5, mossberg_590, m700]
+
+battle-pass:
+  enabled: true
+  # 空欄なら初回起動日（日本時間）を保存。28日間。
+  season-start: ""

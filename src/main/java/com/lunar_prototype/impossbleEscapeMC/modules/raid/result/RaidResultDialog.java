@@ -1,5 +1,6 @@
 package com.lunar_prototype.impossbleEscapeMC.modules.raid.result;
 
+import com.lunar_prototype.impossbleEscapeMC.modules.battlepass.BattlePassDialog;
 import com.lunar_prototype.impossbleEscapeMC.core.di.annotations.Service;
 import com.lunar_prototype.impossbleEscapeMC.core.di.annotations.Inject;
 import com.lunar_prototype.impossbleEscapeMC.core.lifecycle.Startable;
@@ -139,15 +140,17 @@ public final class RaidResultDialog implements Listener, Startable, Stoppable {
     private final PlayerDataModule data;
     private final RaidModule raids;
     private final TraderModule traders;
+    private final BattlePassDialog battlePass;
 
     @Inject
-    public RaidResultDialog(JavaPlugin plugin, LevelModule levels, QuestModule quests, PlayerDataModule data, RaidModule raids, TraderModule traders) {
+    public RaidResultDialog(JavaPlugin plugin, LevelModule levels, QuestModule quests, PlayerDataModule data, RaidModule raids, TraderModule traders, BattlePassDialog battlePass) {
         this.plugin = plugin;
         this.levels = levels;
         this.quests = quests;
         this.data = data;
         this.raids = raids;
         this.traders = traders;
+        this.battlePass = battlePass;
     }
 
     @Override public void start() { instance = this; }
@@ -279,7 +282,13 @@ public final class RaidResultDialog implements Listener, Startable, Stoppable {
 
         ActionButton next = ActionButton.create(Component.text("次へ: 戦利品"), null, 150, action("loot"));
         ActionButton close = ActionButton.create(Component.text("閉じる"), null, 150, action("close"));
-        showDialog(player, session, body, DialogType.confirmation(next, close));
+        if (r.passTasks() > 0 && instance.battlePass.hasReadyTasks(player)) {
+            ActionButton pass = ActionButton.create(Component.text("パスタスクを確認", AMBER),
+                    Component.text("達成したバトルパスタスクを受け取る"), 150, action("battle_pass"));
+            showDialog(player, session, body, DialogType.multiAction(List.of(next, pass), close, 2));
+        } else {
+            showDialog(player, session, body, DialogType.confirmation(next, close));
+        }
 
         if (t < 1.0 && session.anim == null) {
             UUID id = player.getUniqueId();
@@ -674,6 +683,15 @@ public final class RaidResultDialog implements Listener, Startable, Stoppable {
                     case "supply" -> Page.SUPPLY;
                     default -> Page.HANDIN;
                 };
+            }
+            case "battle_pass" -> {
+                if (session.report.passTasks() == 0 || !instance.battlePass.hasReadyTasks(player)) return;
+                stopAnim(session);
+                session.animTick = ANIM_TICKS;
+                instance.battlePass.openTasks(player, () -> {
+                    if (SESSIONS.get(player.getUniqueId()) == session) show(player, session);
+                });
+                return;
             }
             case "supply" -> {
                 stopAnim(session);

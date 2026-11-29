@@ -85,6 +85,11 @@ class GuiDependencyMigrationTest {
                 List<BukkitTask> tasks = new ArrayList<>();
                 try {
                     container.register(JavaPlugin.class, plugin);
+                    plugin.getConfig().set("battle-pass.enabled", false);
+                    var pass = new com.lunar_prototype.impossbleEscapeMC.modules.battlepass.BattlePass(plugin, null, () -> null);
+                    container.register(com.lunar_prototype.impossbleEscapeMC.modules.battlepass.BattlePass.class, pass);
+                    container.register(com.lunar_prototype.impossbleEscapeMC.modules.battlepass.BattlePassDialog.class,
+                            new com.lunar_prototype.impossbleEscapeMC.modules.battlepass.BattlePassDialog(plugin, pass));
                     List<Class<?>> types = new ArrayList<>();
                     for (String name : SCREENS) {
                         Class<?> type = Class.forName(BASE + name);

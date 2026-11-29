@@ -1084,5 +1084,14 @@
   "iem.inventory.gunskin.held": "対応する銃をメインハンドに持ってください。",
   "iem.inventory.gunskin.usage": "/gunskin <arg:0>",
   "iem.inventory.gunskin.conflict": "この銃には別の染色が設定されています。",
-  "iem.inventory.gunskin.applied": "<arg:0> のスキン：<arg:1>"
+  "iem.inventory.gunskin.applied": "<arg:0> のスキン：<arg:1>",
+  "iem.inventory.gunskin.location": "塗り替えはロビーか隠れ家で行えます。",
+  "iem.inventory.gunskin.locked": "<arg:0> は未解放です。",
+  "iem.inventory.gunskin.confirm_button": "[塗り替える]",
+  "iem.inventory.gunskin.confirm": "現在の <arg:0> は未解放です。<arg:1> に塗り替えると、解放するまで元に戻せません。 <arg:2>",
+  "iem.inventory.gunskin.changed": "手に持った銃が変わりました。もう一度スキンを選んでください。",
+  "iem.inventory.gunskin.unavailable": "プレイヤーデータを取得できません。オンライン状態を確認してください。",
+  "iem.inventory.gunskin.unlock_usage": "/gunskin unlock <プレイヤー> <スキン>",
+  "iem.inventory.gunskin.unlocked": "銃スキン <arg:0> を解放しました。",
+  "iem.inventory.gunskin.granted": "<arg:0> の <arg:1> は解放済みです。"
 }

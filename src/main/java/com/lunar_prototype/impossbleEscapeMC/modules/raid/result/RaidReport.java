@@ -24,7 +24,17 @@ import java.util.List;
  */
 public record RaidReport(String mapName, boolean survived, String outcome, String extractName, long raidMillis,
                          List<ExpLine> exp, int levelBefore, long expBefore, boolean pending,
-                         List<LootStack> loot, long lostValue, List<Kill> kills, Kill death) {
+                         List<LootStack> loot, long lostValue, List<Kill> kills, Kill death, int passTasks) {
+
+    public RaidReport(String mapName, boolean survived, String outcome, String extractName, long raidMillis,
+                      List<ExpLine> exp, int levelBefore, long expBefore, boolean pending,
+                      List<LootStack> loot, long lostValue, List<Kill> kills, Kill death) {
+        this(mapName,survived,outcome,extractName,raidMillis,exp,levelBefore,expBefore,pending,loot,lostValue,kills,death,0);
+    }
+
+    public RaidReport withPassTasks(int count) {
+        return new RaidReport(mapName,survived,outcome,extractName,raidMillis,exp,levelBefore,expBefore,pending,loot,lostValue,kills,death,count);
+    }
 
     /** 経験値の内訳の 1 行 */
     public record ExpLine(UiIcon icon, String label, String note, long amount) {

@@ -178,6 +178,7 @@ public final class DrawerLootModule implements IModule, Listener {
             Long generation=data().get(generationKey,PersistentDataType.LONG);
             if(available&&(bytes==null||generation==null||generation!=cabinet.spec.generation))refill();
         }
+        @Override public String searchId(){return handle.getUniqueId().toString();}
         @Override public Inventory inventory(){return available&&handle.isValid()?inventory:null;}
         @Override public PersistentDataContainer data(){return handle.getPersistentDataContainer();}
         @Override public void persist() {

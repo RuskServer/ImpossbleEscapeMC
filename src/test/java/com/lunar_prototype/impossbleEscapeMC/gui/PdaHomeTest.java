@@ -35,13 +35,13 @@ public final class PdaHomeTest {
         public void dispatch(Player p,Action action,PdaHomeModel.View view) {routes.add(action);dispatched=view;}
     }
     @Test
-    @org.junit.jupiter.api.DisplayName("nine home actions")
-    void nineHomeActions() throws Exception {
+    @org.junit.jupiter.api.DisplayName("ten home actions")
+    void tenHomeActions() throws Exception {
         var all=EnumSet.allOf(Action.class);
         var plain=PlainTextComponentSerializer.plainText();
         for(boolean raid:new boolean[]{false,true})for(boolean hideout:new boolean[]{false,true})for(int level:new int[]{1,9,10,40}) {
             var v=view(level,raid,hideout,all);var entries=PdaHomeModel.entries(v);
-            check(entries.size()==9&&entries.stream().map(PdaHomeModel.Entry::action).distinct().count()==9,"nine home actions");
+            check(entries.size()==10&&entries.stream().map(PdaHomeModel.Entry::action).distinct().count()==10,"ten home actions");
             for(var entry:entries) {
                 check(!entry.title().isBlank()&&!entry.description().isBlank(),"name and purpose always present");
                 var component=PdaHomeScreen.buttonLabel(entry);
@@ -58,7 +58,7 @@ public final class PdaHomeTest {
                 check(!hasHover(line),"status lore uses plain text");
             }
             for(Action action:List.of(Action.QUESTS,Action.PARTY,Action.SETTINGS))check(PdaHomeModel.blocked(v,action)==null,"raid-safe actions remain available");
-            if(raid)for(Action action:List.of(Action.RAID,Action.STASH,Action.TRADERS,Action.HIDEOUT_MENU,Action.HIDEOUT,Action.FACILITIES,Action.MARKET))
+            if(raid)for(Action action:List.of(Action.RAID,Action.STASH,Action.TRADERS,Action.HIDEOUT_MENU,Action.HIDEOUT,Action.FACILITIES,Action.MARKET,Action.BATTLE_PASS))
                 check("レイド中".equals(PdaHomeModel.blocked(v,action)),"raid restriction is visible");
             if(!raid)check((PdaHomeModel.blocked(v,Action.MARKET)==null)==(level>=10),"market level gate");
         }

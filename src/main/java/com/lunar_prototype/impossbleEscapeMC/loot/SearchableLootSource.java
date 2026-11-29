@@ -8,4 +8,5 @@ public interface SearchableLootSource {
     Inventory inventory();
     PersistentDataContainer data();
     void persist();
+    default String searchId() { return null; }
 }

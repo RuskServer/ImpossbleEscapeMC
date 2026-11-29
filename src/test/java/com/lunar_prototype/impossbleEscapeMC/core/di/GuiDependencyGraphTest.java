@@ -50,7 +50,7 @@ class GuiDependencyGraphTest {
                 }.scan(unit, null);
             }
         }
-        assertEquals(46, definitions.size(), "All production components, including nested GUI listeners");
+        assertEquals(48, definitions.size(), "All production components, including nested GUI listeners");
         String main = Files.readString(root.resolve(BASE.replace('.', '/') + "ImpossbleEscapeMC.java"));
         Matcher modules = Pattern.compile("moduleBootstrap\\.registerModule\\(([\\w.]+)\\.class\\)").matcher(main);
         List<String> ordered = new ArrayList<>();

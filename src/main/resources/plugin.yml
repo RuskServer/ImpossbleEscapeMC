@@ -19,5 +19,8 @@ permissions:
     description: メッセージ辞書の検証・再読み込み
     default: op
   iem.gunskin:
-    description: 手に持った銃の試験用スキンを変更
+    description: 手に持った銃の解放済みスキンを変更
+    default: true
+  iem.gunskin.admin:
+    description: プレイヤーの銃スキンを解放
     default: op

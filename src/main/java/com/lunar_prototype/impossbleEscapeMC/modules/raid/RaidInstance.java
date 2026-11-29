@@ -1018,6 +1018,8 @@ public class RaidInstance {
     }
 
     /** このレイドのマップ名 (脱出の目標と同じ) */
+    public String battlePassSessionId() { return raidSessionId; }
+
     public String getMapId() {
         return map.getMapId();
     }
@@ -1350,7 +1352,8 @@ public class RaidInstance {
         RaidReport report = new RaidReport(map.getMapId(), result.outcome == RaidOutcome.SURVIVED,
                 result.outcome == RaidOutcome.SURVIVED ? "脱出成功" : result.outcome.displayName, result.extractName, end - startTime,
                 List.copyOf(lines), level, exp, !result.granted, result.loot, result.lostValue, List.copyOf(result.kills), result.death);
-        RaidResults.show(player, report);
+        int passReady = owner.battlePass().complete(player, raidSessionId, report);
+        RaidResults.show(player, report.withPassTasks(passReady));
     }
 
     /** 倒した記録 (弾が当たった時の様子から)。name が null なら当たった時の相手の名前 */

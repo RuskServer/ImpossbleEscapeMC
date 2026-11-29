@@ -89,6 +89,8 @@ public class RaidModule implements IModule {
     }
     private final Map<UUID, Disconnect> disconnected = new HashMap<>();
 
+    private final com.lunar_prototype.impossbleEscapeMC.modules.battlepass.BattlePass battlePass;
+    com.lunar_prototype.impossbleEscapeMC.modules.battlepass.BattlePass battlePass() { return battlePass; }
     private final BossModule bosses;
     BossModule bosses(){return bosses;}
 
@@ -105,7 +107,9 @@ public class RaidModule implements IModule {
             Supplier<BackpackModule> backpacks,
             Supplier<SkillModule> skillService,
             ScavSpawner scavs,
-            AiRaidLogger raidLogger, BossModule bosses) {
+            AiRaidLogger raidLogger, BossModule bosses,
+            com.lunar_prototype.impossbleEscapeMC.modules.battlepass.BattlePass battlePass) {
+        this.battlePass = battlePass;
         this.bosses = bosses;
         this.playersData = playersData;
         this.leveling = leveling;

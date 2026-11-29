@@ -7,14 +7,14 @@ import java.util.Set;
 final class PdaHomeModel {
     static final int MARKET_LEVEL = 10;
     enum Action {
-        RAID, QUESTS, STASH, TRADERS, HIDEOUT_MENU, HIDEOUT, FACILITIES, MARKET, PARTY, SETTINGS, REFRESH, BACK, CLOSE;
+        RAID, QUESTS, STASH, TRADERS, HIDEOUT_MENU, HIDEOUT, FACILITIES, MARKET, PARTY, SETTINGS, BATTLE_PASS, REFRESH, BACK, CLOSE;
         String id() {return name().toLowerCase(java.util.Locale.ROOT);}
         static Action parse(String id) {
             for (Action action : values()) if (action.id().equals(id)) return action;
             return null;
         }
         boolean lobbyOnly() {
-            return this == RAID || this == STASH || this == TRADERS || this == HIDEOUT_MENU || this == HIDEOUT || this == FACILITIES || this == MARKET;
+            return this == RAID || this == STASH || this == TRADERS || this == HIDEOUT_MENU || this == HIDEOUT || this == FACILITIES || this == MARKET || this == BATTLE_PASS;
         }
     }
     record View(String operator, int level, long experience, long requiredExperience, double balance, int extractions,
@@ -46,6 +46,7 @@ final class PdaHomeModel {
                 entry(view, Action.MARKET, "市場", "プレイヤー取引"),
                 entry(view, Action.PARTY, "パーティー", "招待・管理"),
                 entry(view, Action.SETTINGS, "銃の設定", "キー・視点"),
+                entry(view, Action.BATTLE_PASS, "バトルパス", "シーズン報酬・パスタスク"),
                 entry(view, Action.REFRESH, "情報更新", "現在の状態"));
     }
 

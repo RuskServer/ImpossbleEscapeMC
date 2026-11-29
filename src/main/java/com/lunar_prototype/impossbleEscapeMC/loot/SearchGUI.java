@@ -525,7 +525,7 @@ public class SearchGUI implements Listener, Stoppable {
                     markAsSearched(holder, source, slot);
                     updateInventory(guiInv, source);
                     if (revealed != null && !revealed.getType().isAir()) {
-                        Bukkit.getPluginManager().callEvent(new com.lunar_prototype.impossbleEscapeMC.loot.event.LootItemRevealEvent(player,revealed));
+                        Bukkit.getPluginManager().callEvent(new com.lunar_prototype.impossbleEscapeMC.loot.event.LootItemRevealEvent(player,revealed,true,passContainer(source)));
                         int rarity = searchRarity;
                         holder.waves.put(slot, new int[]{rarity, 0});
                         flashFrame = 0;
@@ -601,6 +601,14 @@ public class SearchGUI implements Listener, Stoppable {
                 live.update(true, false);
             }
         }
+    }
+
+    private static String passContainer(Object source) {
+        if (source instanceof Container container) {
+            var block = container.getBlock();
+            return block.getWorld().getUID()+":"+block.getX()+":"+block.getY()+":"+block.getZ();
+        }
+        return source instanceof SearchableLootSource custom ? custom.searchId() : null;
     }
 
     private LootSessionSourceType detectSourceType(Object source) {

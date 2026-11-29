@@ -1084,5 +1084,14 @@
   "iem.inventory.gunskin.held": 0,
   "iem.inventory.gunskin.usage": 1,
   "iem.inventory.gunskin.conflict": 0,
-  "iem.inventory.gunskin.applied": 2
+  "iem.inventory.gunskin.applied": 2,
+  "iem.inventory.gunskin.location": 0,
+  "iem.inventory.gunskin.locked": 1,
+  "iem.inventory.gunskin.confirm_button": 0,
+  "iem.inventory.gunskin.confirm": 3,
+  "iem.inventory.gunskin.changed": 0,
+  "iem.inventory.gunskin.unavailable": 0,
+  "iem.inventory.gunskin.unlock_usage": 0,
+  "iem.inventory.gunskin.unlocked": 1,
+  "iem.inventory.gunskin.granted": 2
 }

@@ -34,6 +34,21 @@ public final class PlayerDataStorageTest {
     }
 
     @Test
+    void gunFinishesBelongToThePlayerAcrossSaves() throws Exception {
+        UUID owner = UUID.randomUUID();
+        PlayerDataStorage storage = new PlayerDataStorage(temporaryDirectory.toFile(), Logger.getAnonymousLogger());
+        PlayerData old = data(owner, 10);
+        Files.writeString(storage.mainFile(owner).toPath(), storage.toJson(old)); // no unlock field
+        PlayerData loaded = storage.load(owner).data();
+        check(loaded.hasGunSkin("default") && !loaded.hasGunSkin("ion_bloom"), "legacy profile");
+        check(loaded.unlockGunSkin("ion_bloom") && loaded.isDirty(), "first unlock");
+        check(!loaded.unlockGunSkin("ion_bloom"), "repeat grant");
+        check(storage.write(owner, 1, storage.toJson(loaded)), "saved");
+        check(storage.load(owner).data().hasGunSkin("ion_bloom"), "unlock persisted");
+        check(!storage.load(UUID.randomUUID()).data().hasGunSkin("ion_bloom"), "another player stays locked");
+    }
+
+    @Test
     void playerDataStorage() throws Exception {
         File dir = temporaryDirectory.toFile();
         Logger logger = Logger.getLogger("PlayerDataStorageTest");

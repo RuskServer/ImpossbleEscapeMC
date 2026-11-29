@@ -1,5 +1,7 @@
 package com.lunar_prototype.impossbleEscapeMC.gui;
 
+import com.lunar_prototype.impossbleEscapeMC.modules.battlepass.BattlePass;
+import com.lunar_prototype.impossbleEscapeMC.modules.battlepass.BattlePassDialog;
 import com.lunar_prototype.impossbleEscapeMC.api.message.Messages;
 import com.lunar_prototype.impossbleEscapeMC.api.message.MessageText;
 
@@ -70,9 +72,12 @@ final class PdaHomeScreen implements Listener, PdaHomeController.Port, Startable
     private final MarketModule market;
     private final com.lunar_prototype.impossbleEscapeMC.modules.economy.EconomyModule economy;
 
+    private final BattlePass battlePass;
+    private final BattlePassDialog passDialog;
+
     private final PdaHomeController controller = new PdaHomeController(this);
     @Inject
-    public PdaHomeScreen(JavaPlugin plugin, PlayerDataModule dataModule, LevelModule levels, RaidModule raids, HideoutModule hideout, PartyModule parties, QuestModule quests, StashModule stash, TraderModule traders, MarketModule market, com.lunar_prototype.impossbleEscapeMC.modules.backpack.BackpackModule backpacks, com.lunar_prototype.impossbleEscapeMC.modules.economy.EconomyModule economy) {
+    public PdaHomeScreen(JavaPlugin plugin, PlayerDataModule dataModule, LevelModule levels, RaidModule raids, HideoutModule hideout, PartyModule parties, QuestModule quests, StashModule stash, TraderModule traders, MarketModule market, com.lunar_prototype.impossbleEscapeMC.modules.backpack.BackpackModule backpacks, com.lunar_prototype.impossbleEscapeMC.modules.economy.EconomyModule economy, BattlePass battlePass, BattlePassDialog passDialog) {
         this.plugin = plugin;
         this.dataModule = dataModule;
         this.levels = levels;
@@ -85,6 +90,8 @@ final class PdaHomeScreen implements Listener, PdaHomeController.Port, Startable
         this.market = market;
         this.backpacks = backpacks;
         this.economy = economy;
+        this.battlePass = battlePass;
+        this.passDialog = passDialog;
     }
 
     @Override public void start() { instance = this; }
@@ -121,6 +128,7 @@ final class PdaHomeScreen implements Listener, PdaHomeController.Port, Startable
         boolean inHideout = hideout != null && hideout.getWorldManager().isPlayerWorld(player.getWorld());
         var available = EnumSet.of(Action.SETTINGS, Action.REFRESH, Action.CLOSE);
         if (raids != null) available.add(Action.RAID);
+        if (battlePass.canOpen(player)) available.add(Action.BATTLE_PASS);
         if (quests != null) available.add(Action.QUESTS);
         if (stash != null) available.add(Action.STASH);
         if (traders != null) available.add(Action.TRADERS);
@@ -166,7 +174,7 @@ final class PdaHomeScreen implements Listener, PdaHomeController.Port, Startable
         return switch (action) {
             case HIDEOUT_MENU -> 9; case PARTY -> 10; case STASH -> 11; case MARKET -> 12;
             case RAID -> 14; case TRADERS -> 15; case QUESTS -> 16; case SETTINGS -> 17;
-            case REFRESH -> 26; case CLOSE -> 22; default -> -1;
+            case BATTLE_PASS -> 21; case REFRESH -> 26; case CLOSE -> 22; default -> -1;
         };
     }
 
@@ -183,7 +191,7 @@ final class PdaHomeScreen implements Listener, PdaHomeController.Port, Startable
             case HIDEOUT_MENU, HIDEOUT -> Material.CAMPFIRE; case FACILITIES -> Material.CRAFTING_TABLE;
             case MARKET -> Material.GOLD_INGOT; case PARTY -> Material.WHITE_BANNER;
             case SETTINGS -> Material.REPEATER; case REFRESH -> Material.CLOCK;
-            case CLOSE -> Material.BARRIER; case BACK -> Material.ARROW;
+            case BATTLE_PASS -> Material.CHEST; case CLOSE -> Material.BARRIER; case BACK -> Material.ARROW;
         };
     }
 
@@ -193,7 +201,7 @@ final class PdaHomeScreen implements Listener, PdaHomeController.Port, Startable
             case RAID -> "raid"; case QUESTS -> "quests"; case STASH -> "stash"; case TRADERS -> "traders";
             case HIDEOUT_MENU -> "hideout"; case HIDEOUT -> "move"; case FACILITIES -> "facilities";
             case MARKET -> "market"; case PARTY -> "party"; case SETTINGS -> "settings"; case REFRESH -> "refresh";
-            case CLOSE -> "close"; case BACK -> "back";
+            case BATTLE_PASS -> "pass"; case CLOSE -> "close"; case BACK -> "back";
         };
     }
 
@@ -224,9 +232,14 @@ final class PdaHomeScreen implements Listener, PdaHomeController.Port, Startable
             }
             lore.add(Component.empty());
             lore.add(Component.text(entry.enabled() ? "クリックして開く" : entry.reason(), entry.enabled() ? OK : NG));
+            if (entry.action() == Action.BATTLE_PASS && entry.enabled()) {
+                lore.add(Component.text(battlePass.summary(player), AMBER));
+            }
             ItemStack button = item(entry.enabled() ? icon(entry.action()) : Material.BARRIER, buttonLabel(entry), lore);
-            inventory.setItem(slot(page, entry.action()), entry.enabled() ? PdaIcons.of(button, pictogram(entry.action()))
-                    : PdaIcons.off(button, pictogram(entry.action())));
+            String model = pictogram(entry.action());
+            if (entry.action() == Action.BATTLE_PASS && entry.enabled() && battlePass.hasPendingRewards(player)) model += "_ready";
+            inventory.setItem(slot(page, entry.action()), entry.enabled() ? PdaIcons.of(button, model)
+                    : PdaIcons.off(button, model));
         }
         Action exit = hideoutPage ? Action.BACK : Action.CLOSE;
         inventory.setItem(slot(page, exit), PdaIcons.of(item(hideoutPage ? Material.ARROW : Material.BARRIER,
@@ -262,6 +275,7 @@ final class PdaHomeScreen implements Listener, PdaHomeController.Port, Startable
             case MARKET -> new MarketMainGUI(player, market, plugin, economy).open();
             case PARTY -> new PartyGUI(player, parties, plugin).open();
             case SETTINGS -> GunSettingsDialog.open(player);
+            case BATTLE_PASS -> passDialog.openRewards(player, () -> open(player));
             default -> { }
         }
     }

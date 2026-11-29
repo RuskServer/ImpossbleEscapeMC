@@ -57,6 +57,30 @@ public class PlayerData {
     /** レイド状態とプレイヤーデータの保存順がずれても、同じ報酬を二度渡さない。 */
     private java.util.Set<String> rewardedRaidSessions;
 
+    private com.lunar_prototype.impossbleEscapeMC.modules.battlepass.PassProgress battlePass;
+
+    public com.lunar_prototype.impossbleEscapeMC.modules.battlepass.PassProgress battlePass(String season) {
+        if (battlePass == null || !battlePass.belongsTo(season)) {
+            battlePass = new com.lunar_prototype.impossbleEscapeMC.modules.battlepass.PassProgress(season);
+            dirty = true;
+        }
+        return battlePass;
+    }
+
+    private java.util.Set<String> unlockedGunSkins;
+
+    public boolean hasGunSkin(String skin) {
+        return "default".equals(skin) || unlockedGunSkins != null && unlockedGunSkins.contains(skin);
+    }
+
+    public boolean unlockGunSkin(String skin) {
+        if (hasGunSkin(skin)) return false;
+        if (unlockedGunSkins == null) unlockedGunSkins = ConcurrentHashMap.newKeySet();
+        unlockedGunSkins.add(java.util.Objects.requireNonNull(skin));
+        dirty = true;
+        return true;
+    }
+
     public boolean recordRaidReward(String sessionId) {
         if (sessionId == null || sessionId.isBlank()) throw new IllegalArgumentException("レイドIDが必要です");
         if (rewardedRaidSessions == null) rewardedRaidSessions = new java.util.HashSet<>();

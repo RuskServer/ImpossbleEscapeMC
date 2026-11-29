@@ -1084,5 +1084,14 @@
   "iem.inventory.gunskin.held": "Hold a supported gun in your main hand.",
   "iem.inventory.gunskin.usage": "/gunskin <arg:0>",
   "iem.inventory.gunskin.conflict": "This gun already has a different dye color.",
-  "iem.inventory.gunskin.applied": "<arg:0> skin: <arg:1>"
+  "iem.inventory.gunskin.applied": "<arg:0> skin: <arg:1>",
+  "iem.inventory.gunskin.location": "Repaint your gun in the lobby or hideout.",
+  "iem.inventory.gunskin.locked": "You have not unlocked <arg:0>.",
+  "iem.inventory.gunskin.confirm_button": "[Repaint]",
+  "iem.inventory.gunskin.confirm": "You have not unlocked <arg:0>. Repainting it with <arg:1> will remove the current finish until you unlock it. <arg:2>",
+  "iem.inventory.gunskin.changed": "Your held gun changed. Select the finish again.",
+  "iem.inventory.gunskin.unavailable": "Player data unavailable. Check that the player is online.",
+  "iem.inventory.gunskin.unlock_usage": "/gunskin unlock [player] [skin]",
+  "iem.inventory.gunskin.unlocked": "Gun finish unlocked: <arg:0>.",
+  "iem.inventory.gunskin.granted": "<arg:0> has unlocked <arg:1>."
 }

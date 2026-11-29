@@ -2553,5 +2553,45 @@
     "category": "INVENTORY",
     "level": "INFO",
     "channel": "CHAT"
+  },
+  "iem.inventory.gunskin.location": {
+    "category": "INVENTORY",
+    "level": "INFO",
+    "channel": "CHAT"
+  },
+  "iem.inventory.gunskin.locked": {
+    "category": "INVENTORY",
+    "level": "INFO",
+    "channel": "CHAT"
+  },
+  "iem.inventory.gunskin.confirm": {
+    "category": "INVENTORY",
+    "level": "INFO",
+    "channel": "CHAT"
+  },
+  "iem.inventory.gunskin.changed": {
+    "category": "INVENTORY",
+    "level": "INFO",
+    "channel": "CHAT"
+  },
+  "iem.inventory.gunskin.unavailable": {
+    "category": "INVENTORY",
+    "level": "INFO",
+    "channel": "CHAT"
+  },
+  "iem.inventory.gunskin.unlock_usage": {
+    "category": "INVENTORY",
+    "level": "INFO",
+    "channel": "CHAT"
+  },
+  "iem.inventory.gunskin.unlocked": {
+    "category": "INVENTORY",
+    "level": "INFO",
+    "channel": "CHAT"
+  },
+  "iem.inventory.gunskin.granted": {
+    "category": "INVENTORY",
+    "level": "INFO",
+    "channel": "CHAT"
   }
 }
