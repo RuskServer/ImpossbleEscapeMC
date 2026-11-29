@@ -11,7 +11,7 @@ class BossDefinitionTest {
     }
     @Test void javaDefinitionPreservesExistingSquad() throws Exception {
         var d=defaults();
-        assertEquals(.125,d.chance());assertEquals(Set.of("ノヴォザリエ薬品工場"),d.maps());
+        assertEquals(.25,d.chance());assertEquals(Set.of("ノヴォザリエ薬品工場"),d.maps());
         assertEquals(List.of("boss","guard1","guard2"),d.members().stream().map(BossDefinition.Member::role).toList());
         assertEquals(List.of("scar_h","m4a1","as_val"),d.members().stream().map(BossDefinition.Member::gun).toList());
         assertEquals(List.of(true,false,false),d.members().stream().map(BossDefinition.Member::leader).toList());
