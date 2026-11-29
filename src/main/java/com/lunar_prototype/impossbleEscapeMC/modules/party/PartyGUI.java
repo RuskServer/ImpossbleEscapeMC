@@ -1,6 +1,9 @@
 package com.lunar_prototype.impossbleEscapeMC.modules.party;
 
+import com.lunar_prototype.impossbleEscapeMC.gui.OpenTitle;
 import com.lunar_prototype.impossbleEscapeMC.gui.PdaIcons;
+import com.lunar_prototype.impossbleEscapeMC.gui.PdaTerminal;
+import com.lunar_prototype.impossbleEscapeMC.util.FontWidths;
 import org.bukkit.plugin.java.JavaPlugin;
 import com.lunar_prototype.impossbleEscapeMC.gui.GuiBackground;
 import com.lunar_prototype.impossbleEscapeMC.gui.PDAGUI;
@@ -36,21 +39,19 @@ import java.util.UUID;
  */
 public class PartyGUI implements Listener {
 
-    private static final int SIZE = 27;
-    private static final int[] MEMBER_SLOTS = {10, 11, 12, 13, 14, 15, 16};
-    private static final int CREATE_SLOT = 11;
-    private static final int PENDING_INVITE_SLOT = 13;
-    private static final int INVITE_SLOT_SOLO = 15;
-    private static final int INVITE_SLOT = 20;
-    private static final int LEAVE_SLOT = 24;
-    private static final int BACK_SLOT = 22;
+    private static final int[] MEMBER_SLOTS = {0, 5, 9, 14, 18, 23, 27};
+    private static final int CREATE_SLOT = 0;
+    private static final int PENDING_INVITE_SLOT = 9;
     /** 脱退・解散の確認クリックの受付時間 */
     private static final long CONFIRM_WINDOW_MS = 3000;
 
     private final JavaPlugin plugin;
     private final Player player;
     private final PartyModule manager;
-    private final Inventory inventory;
+    private Inventory inventory;
+    private int revision;
+    private Party displayedParty;
+    private boolean displayedLeader;
     /** メンバー表示スロット → メンバー */
     private final Map<Integer, UUID> memberBySlot = new HashMap<>();
     private long leaveConfirmUntil = 0;
@@ -59,86 +60,115 @@ public class PartyGUI implements Listener {
         this.player = player;
         this.manager = manager;
         this.plugin = plugin;
-        this.inventory = Bukkit.createInventory(null, SIZE, GuiBackground.PARTY.title());
-        Bukkit.getPluginManager().registerEvents(this, plugin);
     }
 
     public void open() {
-        setupGUI();
-        player.openInventory(inventory);
+        Bukkit.getPluginManager().registerEvents(this, plugin);
+        refresh();
     }
 
-    private void setupGUI() {
-        inventory.clear();
-        memberBySlot.clear();
-
+    private void refresh() {
+        revision++;
         Party party = manager.getParty(player.getUniqueId());
-        if (party == null) {
-            setupNoParty();
-        } else {
-            setupParty(party);
+        boolean isLeader = party != null && party.isLeader(player.getUniqueId());
+        if (party != displayedParty || isLeader != displayedLeader) leaveConfirmUntil = 0;
+        displayedParty = party;
+        displayedLeader = isLeader;
+        List<UUID> members = new ArrayList<>();
+        if (party != null) {
+            members.add(party.getLeader());
+            for (UUID member : party.getMembers()) {
+                if (!member.equals(party.getLeader())) members.add(member);
+            }
         }
-        inventory.setItem(BACK_SLOT, PdaIcons.of(item(Material.ARROW, text("PDAに戻る", NamedTextColor.WHITE)), "back"));
+
+        boolean expanded = members.size() > 4;
+        int footer = expanded ? 36 : 18;
+        int size = footer + 9;
+        UUID inviterId = party == null ? manager.getPendingInviter(player.getUniqueId()) : null;
+        Player inviter = inviterId == null ? null : Bukkit.getPlayer(inviterId);
+        boolean confirming = party != null && System.currentTimeMillis() < leaveConfirmUntil;
+        GuiBackground background = party == null ? GuiBackground.TERMINAL_PARTY_SOLO
+                : expanded ? GuiBackground.TERMINAL_PARTY_LARGE : GuiBackground.TERMINAL_PARTY;
+        Component title = PdaTerminal.title(background, "パーティー",
+                party == null ? "未所属" : members.size() + "人", ui -> {
+            if (party == null) {
+                ui.label(CREATE_SLOT, 18, "パーティーを作成", PdaTerminal.INK);
+                ui.label(PENDING_INVITE_SLOT, 18, "受信した招待", inviter == null ? PdaTerminal.DIM : PdaTerminal.INK);
+                ui.right(1, 167, inviter == null ? "なし" : FontWidths.truncate(inviter.getName(), 76), PdaTerminal.DIM);
+            } else {
+                for (int i = 0; i < members.size() && i < MEMBER_SLOTS.length; i++) {
+                    OfflinePlayer member = Bukkit.getOfflinePlayer(members.get(i));
+                    String name = member.getName() == null ? "Unknown" : member.getName();
+                    int slot = MEMBER_SLOTS[i];
+                    ui.label(slot, 18, FontWidths.truncate(name, i == 0 ? 49 : 51),
+                            i == 0 ? PdaTerminal.PRIMARY : PdaTerminal.INK);
+                    if (i == 0) ui.right(0, 86, "長", PdaTerminal.DIM);
+                }
+                if (members.size() > MEMBER_SLOTS.length)
+                    ui.label(32, 18, "+" + (members.size() - MEMBER_SLOTS.length) + "人", PdaTerminal.DIM);
+                ui.key(footer + 3, confirming ? "確定" : isLeader ? "解散" : "脱退", PdaTerminal.DANGER);
+            }
+            ui.key(footer, "招待", party == null || isLeader ? PdaTerminal.KEY : PdaTerminal.DIM);
+            ui.key(footer + 6, "戻る", PdaTerminal.KEY);
+        });
+        boolean reopen = inventory == null || inventory.getSize() != size;
+        if (reopen) inventory = Bukkit.createInventory(null, size, title);
+        else inventory.clear();
+        memberBySlot.clear();
+        if (party == null) {
+            setupNoParty(inviter, footer);
+        } else {
+            setupParty(party, members, isLeader, confirming, footer);
+        }
+        inventory.setItem(footer + 6, PdaIcons.terminal(item(Material.ARROW, text("PDAに戻る", NamedTextColor.WHITE)), "back", true));
+
+        if (reopen) {
+            player.openInventory(inventory);
+            if (!player.getOpenInventory().getTopInventory().equals(inventory)) HandlerList.unregisterAll(this);
+        } else {
+            OpenTitle.set(player, title);
+        }
     }
 
-    private void setupNoParty() {
-        inventory.setItem(CREATE_SLOT, PdaIcons.of(item(Material.WHITE_BANNER, text("パーティーを作成", NamedTextColor.GREEN),
+    private void setupNoParty(Player inviter, int footer) {
+        inventory.setItem(CREATE_SLOT, PdaIcons.terminal(item(Material.WHITE_BANNER, text("パーティーを作成", NamedTextColor.GREEN),
                 text("自分がリーダーのパーティーを作ります。", NamedTextColor.GRAY),
-                Component.empty(),
-                text("クリックで作成", NamedTextColor.AQUA)), "create"));
+                text("クリックで作成", NamedTextColor.AQUA)), "create", true));
 
-        UUID inviterId = manager.getPendingInviter(player.getUniqueId());
-        Player inviter = inviterId != null ? Bukkit.getPlayer(inviterId) : null;
         if (inviter != null) {
             inventory.setItem(PENDING_INVITE_SLOT, head(inviter, text(inviter.getName() + " からの招待", NamedTextColor.YELLOW),
-                    text("パーティーへの招待が届いています。", NamedTextColor.GRAY),
-                    Component.empty(),
                     text("左クリック: 参加する", NamedTextColor.GREEN),
                     text("右クリック: 拒否する", NamedTextColor.RED)));
         } else {
-            inventory.setItem(PENDING_INVITE_SLOT, PdaIcons.of(item(Material.PAPER, text("招待は届いていません", NamedTextColor.GRAY)), "invite_none"));
+            inventory.setItem(PENDING_INVITE_SLOT, PdaIcons.terminal(item(Material.PAPER,
+                    text("招待は届いていません", NamedTextColor.GRAY)), "invite_none", true));
         }
 
-        inventory.setItem(INVITE_SLOT_SOLO, PdaIcons.of(item(Material.WRITABLE_BOOK, text("プレイヤーを招待", NamedTextColor.AQUA),
-                text("招待するとパーティーが作られ、", NamedTextColor.GRAY),
-                text("あなたがリーダーになります。", NamedTextColor.GRAY),
-                Component.empty(),
-                text("クリックで招待する相手を選ぶ", NamedTextColor.AQUA)), "invite"));
+        inventory.setItem(footer, PdaIcons.terminal(item(Material.WRITABLE_BOOK, text("プレイヤーを招待", NamedTextColor.AQUA),
+                text("招待するとパーティーが作られ、あなたがリーダーになります。", NamedTextColor.GRAY)), "invite", true));
     }
 
-    private void setupParty(Party party) {
-        boolean isLeader = party.isLeader(player.getUniqueId());
-
-        // リーダーを先頭に並べる
-        List<UUID> members = new ArrayList<>(party.getMembers());
-        members.remove(party.getLeader());
-        members.add(0, party.getLeader());
+    private void setupParty(Party party, List<UUID> members, boolean isLeader, boolean confirming, int footer) {
         for (int i = 0; i < members.size() && i < MEMBER_SLOTS.length; i++) {
             UUID memberId = members.get(i);
             memberBySlot.put(MEMBER_SLOTS[i], memberId);
             inventory.setItem(MEMBER_SLOTS[i], memberHead(party, memberId, isLeader));
         }
         if (members.size() > MEMBER_SLOTS.length) {
-            inventory.setItem(4, PdaIcons.of(item(Material.PAPER, text("ほか " + (members.size() - MEMBER_SLOTS.length) + " 人", NamedTextColor.GRAY)), "more"));
+            inventory.setItem(32, PdaIcons.of(item(Material.PAPER,
+                    text("ほか " + (members.size() - MEMBER_SLOTS.length) + " 人", NamedTextColor.GRAY)), "more"));
         }
 
-        if (isLeader) {
-            inventory.setItem(INVITE_SLOT, PdaIcons.of(item(Material.WRITABLE_BOOK, text("プレイヤーを招待", NamedTextColor.AQUA),
-                    text("クリックで招待する相手を選ぶ", NamedTextColor.AQUA)), "invite"));
-        } else {
-            inventory.setItem(INVITE_SLOT, PdaIcons.off(item(Material.BOOK, text("プレイヤーを招待", NamedTextColor.GRAY),
-                    text("リーダーのみが招待できます。", NamedTextColor.RED)), "invite"));
-        }
-
-        boolean confirming = System.currentTimeMillis() < leaveConfirmUntil;
+        inventory.setItem(footer, PdaIcons.terminal(item(Material.WRITABLE_BOOK, text("プレイヤーを招待", NamedTextColor.AQUA),
+                isLeader ? text("クリックで招待する相手を選ぶ", NamedTextColor.AQUA)
+                        : text("リーダーのみが招待できます。", NamedTextColor.RED)), "invite", isLeader));
         String action = isLeader ? "パーティーを解散" : "パーティーを脱退";
-        inventory.setItem(LEAVE_SLOT, PdaIcons.of(item(confirming ? Material.RED_CONCRETE : Material.IRON_DOOR,
+        inventory.setItem(footer + 3, PdaIcons.terminal(item(confirming ? Material.RED_CONCRETE : Material.IRON_DOOR,
                 text(action, NamedTextColor.RED),
-                confirming
-                        ? text("もう一度クリックで確定", NamedTextColor.YELLOW)
-                        : text(isLeader ? "全員のパーティーがなくなります。" : "パーティーから抜けます。", NamedTextColor.GRAY),
-                Component.empty(),
-                text(confirming ? "クリックで確定" : "クリックして確認", NamedTextColor.AQUA)), confirming ? "leave_confirm" : "leave"));
+                confirming ? text("もう一度クリックで確定", NamedTextColor.YELLOW)
+                        : text(isLeader ? "全員のパーティーがなくなります。" : "パーティーから抜けます。", NamedTextColor.GRAY)),
+                confirming ? "leave_confirm" : "leave", true));
     }
 
     private ItemStack memberHead(Party party, UUID memberId, boolean viewerIsLeader) {
@@ -161,24 +191,37 @@ public class PartyGUI implements Listener {
     public void onInventoryClick(InventoryClickEvent event) {
         if (!event.getInventory().equals(inventory)) return;
         event.setCancelled(true);
-        int slot = event.getRawSlot();
-        if (slot < 0 || slot >= SIZE) return;
+        int rawSlot = event.getRawSlot();
+        if (rawSlot < 0 || rawSlot >= inventory.getSize() || event.isShiftClick()
+                || !(event.isLeftClick() || event.isRightClick())) return;
+        Inventory clickedInventory = inventory;
+        int clickedRevision = revision;
+        ClickType click = event.getClick();
+        Bukkit.getScheduler().runTask(plugin, () -> {
+            if (revision != clickedRevision || !player.getOpenInventory().getTopInventory().equals(clickedInventory)) return;
+            handleClick(rawSlot, click);
+        });
+    }
 
-        if (slot == BACK_SLOT) {
-            player.closeInventory();
-            new PDAGUI(player).open();
+    private void handleClick(int rawSlot, ClickType click) {
+        int footer = inventory.getSize() - 9;
+        Party party = manager.getParty(player.getUniqueId());
+        if (party != displayedParty || (party != null && party.isLeader(player.getUniqueId()) != displayedLeader)) {
+            refresh();
             return;
         }
-
-        Party party = manager.getParty(player.getUniqueId());
-        if (party == null) {
-            handleNoPartyClick(slot, event.getClick());
+        int slot = rawSlot >= footer ? footer + (rawSlot % 9 / 3) * 3
+                : party == null ? rawSlot / 9 * 9 : rawSlot;
+        if (slot == footer + 6) {
+            new PDAGUI(player).open();
+        } else if (party == null) {
+            handleNoPartyClick(slot, footer, click);
         } else {
-            handlePartyClick(party, slot, event.getClick());
+            handlePartyClick(party, slot, footer, click);
         }
     }
 
-    private void handleNoPartyClick(int slot, ClickType click) {
+    private void handleNoPartyClick(int slot, int footer, ClickType click) {
         if (slot == CREATE_SLOT) {
             manager.createParty(player);
             refresh();
@@ -186,56 +229,48 @@ public class PartyGUI implements Listener {
             UUID inviterId = manager.getPendingInviter(player.getUniqueId());
             Player inviter = inviterId != null ? Bukkit.getPlayer(inviterId) : null;
             if (inviter == null) return;
-            if (click.isRightClick()) {
-                manager.declineInvite(player);
-            } else {
-                manager.acceptInvite(player, inviter.getName());
-            }
+            if (click.isRightClick()) manager.declineInvite(player);
+            else manager.acceptInvite(player, inviter.getName());
             refresh();
-        } else if (slot == INVITE_SLOT_SOLO) {
-            player.closeInventory();
-            new PartyInviteGUI(player, 0, manager, plugin).open();
+        } else if (slot == footer) {
+            openInvite();
         }
     }
 
-    private void handlePartyClick(Party party, int slot, ClickType click) {
+    private void handlePartyClick(Party party, int slot, int footer, ClickType click) {
         boolean isLeader = party.isLeader(player.getUniqueId());
         UUID memberId = memberBySlot.get(slot);
         if (memberId != null) {
-            if (!isLeader || memberId.equals(player.getUniqueId())) return;
-            if (click.isRightClick()) {
-                manager.transferLeader(player, memberId);
-            } else if (click.isLeftClick()) {
-                manager.kickMember(player, memberId);
-            }
+            if (!isLeader || memberId.equals(player.getUniqueId()) || !party.getMembers().contains(memberId)) return;
+            if (click.isRightClick()) manager.transferLeader(player, memberId);
+            else manager.kickMember(player, memberId);
             refresh();
-        } else if (slot == INVITE_SLOT && isLeader) {
-            player.closeInventory();
-            new PartyInviteGUI(player, 0, manager, plugin).open();
-        } else if (slot == LEAVE_SLOT) {
+        } else if (slot == footer && isLeader) {
+            openInvite();
+        } else if (slot == footer + 3) {
             long now = System.currentTimeMillis();
             if (now < leaveConfirmUntil) {
                 leaveConfirmUntil = 0;
-                if (isLeader) {
-                    manager.disbandParty(party);
-                } else {
-                    manager.leaveParty(player);
-                }
+                if (isLeader) manager.disbandParty(party);
+                else manager.leaveParty(player);
             } else {
-                leaveConfirmUntil = now + CONFIRM_WINDOW_MS;
+                long confirmation = now + CONFIRM_WINDOW_MS;
+                leaveConfirmUntil = confirmation;
                 player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 1.0f, 0.7f);
-                // 確認の受付時間が過ぎたら表示を元に戻す
                 Bukkit.getScheduler().runTaskLater(plugin, () -> {
-                    if (player.getOpenInventory().getTopInventory().equals(inventory)) refresh();
+                    if (leaveConfirmUntil == confirmation && player.getOpenInventory().getTopInventory().equals(inventory)) {
+                        leaveConfirmUntil = 0;
+                        refresh();
+                    }
                 }, CONFIRM_WINDOW_MS / 50 + 1);
             }
             refresh();
         }
     }
 
-    private void refresh() {
-        setupGUI();
-        player.updateInventory();
+    private void openInvite() {
+        player.closeInventory();
+        new PartyInviteGUI(player, 0, manager, plugin).open();
     }
 
     /** 背景の画像を見せるため空きスロットを残しているので、ドラッグで物を置けないようにする */

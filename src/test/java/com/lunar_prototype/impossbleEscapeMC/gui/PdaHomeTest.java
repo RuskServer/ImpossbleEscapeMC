@@ -35,13 +35,13 @@ public final class PdaHomeTest {
         public void dispatch(Player p,Action action,PdaHomeModel.View view) {routes.add(action);dispatched=view;}
     }
     @Test
-    @org.junit.jupiter.api.DisplayName("ten home actions")
-    void tenHomeActions() throws Exception {
+    @org.junit.jupiter.api.DisplayName("nine home actions")
+    void nineHomeActions() throws Exception {
         var all=EnumSet.allOf(Action.class);
         var plain=PlainTextComponentSerializer.plainText();
         for(boolean raid:new boolean[]{false,true})for(boolean hideout:new boolean[]{false,true})for(int level:new int[]{1,9,10,40}) {
             var v=view(level,raid,hideout,all);var entries=PdaHomeModel.entries(v);
-            check(entries.size()==10&&entries.stream().map(PdaHomeModel.Entry::action).distinct().count()==10,"ten home actions");
+            check(entries.size()==9&&entries.stream().map(PdaHomeModel.Entry::action).distinct().count()==9,"nine home actions");
             for(var entry:entries) {
                 check(!entry.title().isBlank()&&!entry.description().isBlank(),"name and purpose always present");
                 var component=PdaHomeScreen.buttonLabel(entry);
@@ -116,11 +116,8 @@ public final class PdaHomeTest {
             controller.open(player);controller.handle(player,port.token,action);check(port.routes.getLast()==action,"all destinations retained");
         }
         controller.open(player);
-        int before=port.opened;
-        controller.handle(player,port.token,Action.REFRESH);
-        check(port.opened==before+1&&port.page==PdaHomeController.Page.HOME,"refresh reloads home");
         controller.forget(id);
-        before=port.routes.size();
+        int before=port.routes.size();
         controller.handle(player,port.token,Action.RAID);
         check(port.routes.size()==before,"close or quit invalidates session");
         controller.open(player);
@@ -153,18 +150,23 @@ public final class PdaHomeTest {
             for (Action action : Action.values()) {
                 int slot=PdaHomeScreen.slot(page,action);
                 if (slot < 0) continue;
-                check(slot < 27 && slot != 4 && slot != 13 && slots.add(slot), "unique buttons preserve status slots");
+                check(slot < PdaHomeScreen.size(page) && slots.add(slot), "unique buttons preserve status slots");
                 check(PdaHomeScreen.actionAt(page,slot)==action,"each chest slot routes to its own action");
             }
-            check(PdaHomeScreen.actionAt(page,-1)==null && PdaHomeScreen.actionAt(page,27)==null,"outside clicks cannot route");
+            check(PdaHomeScreen.actionAt(page,-1)==null && PdaHomeScreen.actionAt(page,PdaHomeScreen.size(page))==null,"outside clicks cannot route");
         }
     }
 
     @Test
-    @org.junit.jupiter.api.DisplayName("original hideout button position")
-    void originalHideoutButtonPosition() throws Exception {
-        check(PdaHomeScreen.slot(PdaHomeController.Page.HOME,Action.HIDEOUT_MENU)==9,"original hideout button position");
-        check(PdaHomeScreen.slot(PdaHomeController.Page.HIDEOUT,Action.HIDEOUT)==11 && PdaHomeScreen.slot(PdaHomeController.Page.HIDEOUT,Action.FACILITIES)==15,"two separate submenu buttons");
+    @org.junit.jupiter.api.DisplayName("terminal layout and label clicks")
+    void terminalLayoutAndLabelClicks() throws Exception {
+        var home = PdaHomeController.Page.HOME;
+        var hideout = PdaHomeController.Page.HIDEOUT;
+        check(PdaHomeScreen.size(home)==45 && PdaHomeScreen.size(hideout)==27,"five-row home, three-row hideout");
+        check(PdaHomeScreen.actionAt(home,7)==Action.HIDEOUT_MENU && PdaHomeScreen.actionAt(home,3)==Action.RAID,"menu labels route to the same actions as icons");
+        check(PdaHomeScreen.actionAt(home,37)==null && PdaHomeScreen.actionAt(home,44)==Action.CLOSE,"information is read-only and close accepts its label");
+        check(PdaHomeScreen.actionAt(hideout,3)==Action.HIDEOUT && PdaHomeScreen.actionAt(hideout,13)==Action.FACILITIES,"two separate submenu buttons");
+        check(Action.parse("refresh")==null,"no refresh button");
         check("利用不可".equals(PdaHomeModel.blocked(view(40,false,false,Set.of()),Action.STASH)),"missing destination cannot be selected");
         check(Action.parse("invented")==null&&Action.parse("close/extra")==null,"unknown action path rejected");
     }

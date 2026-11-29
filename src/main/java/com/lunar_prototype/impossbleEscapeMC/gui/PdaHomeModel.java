@@ -7,7 +7,7 @@ import java.util.Set;
 final class PdaHomeModel {
     static final int MARKET_LEVEL = 10;
     enum Action {
-        RAID, QUESTS, STASH, TRADERS, HIDEOUT_MENU, HIDEOUT, FACILITIES, MARKET, PARTY, SETTINGS, BATTLE_PASS, REFRESH, BACK, CLOSE;
+        RAID, QUESTS, STASH, TRADERS, HIDEOUT_MENU, HIDEOUT, FACILITIES, MARKET, PARTY, SETTINGS, BATTLE_PASS, BACK, CLOSE;
         String id() {return name().toLowerCase(java.util.Locale.ROOT);}
         static Action parse(String id) {
             for (Action action : values()) if (action.id().equals(id)) return action;
@@ -29,7 +29,7 @@ final class PdaHomeModel {
     }
 
     static String blocked(View view, Action action) {
-        if (action == Action.CLOSE || action == Action.REFRESH || action == Action.BACK) return null;
+        if (action == Action.CLOSE || action == Action.BACK) return null;
         if (!view.available().contains(action)) return "利用不可";
         if (view.inRaid() && action.lobbyOnly()) return "レイド中";
         if (action == Action.MARKET && view.level() < MARKET_LEVEL) return "Lv.10で解放";
@@ -46,8 +46,7 @@ final class PdaHomeModel {
                 entry(view, Action.MARKET, "市場", "プレイヤー取引"),
                 entry(view, Action.PARTY, "パーティー", "招待・管理"),
                 entry(view, Action.SETTINGS, "銃の設定", "キー・視点"),
-                entry(view, Action.BATTLE_PASS, "バトルパス", "シーズン報酬・パスタスク"),
-                entry(view, Action.REFRESH, "情報更新", "現在の状態"));
+                entry(view, Action.BATTLE_PASS, "バトルパス", "シーズン報酬・パスタスク"));
     }
 
     static List<Entry> hideoutEntries(View view) {

@@ -42,7 +42,6 @@ final class PdaHomeController {
         if (!allowed || !sessions.remove(player.getUniqueId(), session)) return;
         if (action == PdaHomeModel.Action.BACK) {open(player);return;}
         if (action == PdaHomeModel.Action.CLOSE) {port.close(player);return;}
-        if (action == PdaHomeModel.Action.REFRESH) {open(player);return;}
         PdaHomeModel.View current = port.snapshot(player);
         if (current == null) {port.close(player);port.unavailable(player);return;}
         String reason = PdaHomeModel.blocked(current, action);

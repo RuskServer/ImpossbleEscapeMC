@@ -53,7 +53,7 @@ import java.util.Locale;
 import static com.lunar_prototype.impossbleEscapeMC.gui.TerminalPalette.*;
 import static com.lunar_prototype.impossbleEscapeMC.gui.PdaHomeModel.Action;
 
-/** 従来のPDA背景と27枠のチェスト画面を維持し、隠れ家の二つの操作を分ける。 */
+/** PDAのホームと隠れ家の入口を表示する。 */
 @Service
 final class PdaHomeScreen implements Listener, PdaHomeController.Port, Startable, Stoppable {
     private record HomeInventory(Inventory inventory, String token, PdaHomeController.Page page) {}
@@ -126,7 +126,7 @@ final class PdaHomeScreen implements Listener, PdaHomeController.Port, Startable
         if (data == null) return null;
         boolean inRaid = raids != null && raids.isInRaid(player);
         boolean inHideout = hideout != null && hideout.getWorldManager().isPlayerWorld(player.getWorld());
-        var available = EnumSet.of(Action.SETTINGS, Action.REFRESH, Action.CLOSE);
+        var available = EnumSet.of(Action.SETTINGS, Action.CLOSE);
         if (raids != null) available.add(Action.RAID);
         if (battlePass.canOpen(player)) available.add(Action.BATTLE_PASS);
         if (quests != null) available.add(Action.QUESTS);
@@ -167,20 +167,37 @@ final class PdaHomeScreen implements Listener, PdaHomeController.Port, Startable
         return List.copyOf(lines);
     }
 
+    static int size(PdaHomeController.Page page) {
+        return page == PdaHomeController.Page.HIDEOUT ? 27 : 45;
+    }
+
     static int slot(PdaHomeController.Page page, Action action) {
         if (page == PdaHomeController.Page.HIDEOUT) return switch (action) {
-            case HIDEOUT -> 11; case FACILITIES -> 15; case BACK -> 22; default -> -1;
+            case HIDEOUT -> 0; case FACILITIES -> 9; case BACK -> 24; default -> -1;
         };
         return switch (action) {
-            case HIDEOUT_MENU -> 9; case PARTY -> 10; case STASH -> 11; case MARKET -> 12;
-            case RAID -> 14; case TRADERS -> 15; case QUESTS -> 16; case SETTINGS -> 17;
-            case BATTLE_PASS -> 21; case REFRESH -> 26; case CLOSE -> 22; default -> -1;
+            case RAID -> 0; case HIDEOUT_MENU -> 5;
+            case QUESTS -> 9; case PARTY -> 14;
+            case STASH -> 18; case MARKET -> 23;
+            case TRADERS -> 27; case BATTLE_PASS -> 32;
+            case SETTINGS -> 39; case CLOSE -> 42; default -> -1;
         };
     }
 
     static Action actionAt(PdaHomeController.Page page, int slot) {
-        if (slot < 0 || slot >= 27) return null;
-        for (Action action : Action.values()) if (slot(page, action) == slot) return action;
+        if (slot < 0 || slot >= size(page)) return null;
+        int row = slot / 9, col = slot % 9;
+        int start;
+        if (page == PdaHomeController.Page.HIDEOUT) {
+            if (row == 2 && col < 6) return null;
+            start = row == 2 ? 24 : row * 9;
+        } else if (row == 4) {
+            if (col < 3) return null;
+            start = col < 6 ? 39 : 42;
+        } else {
+            start = row * 9 + (col < 5 ? 0 : 5);
+        }
+        for (Action action : Action.values()) if (slot(page, action) == start) return action;
         return null;
     }
 
@@ -190,7 +207,7 @@ final class PdaHomeScreen implements Listener, PdaHomeController.Port, Startable
             case STASH -> Material.CHEST; case TRADERS -> Material.EMERALD;
             case HIDEOUT_MENU, HIDEOUT -> Material.CAMPFIRE; case FACILITIES -> Material.CRAFTING_TABLE;
             case MARKET -> Material.GOLD_INGOT; case PARTY -> Material.WHITE_BANNER;
-            case SETTINGS -> Material.REPEATER; case REFRESH -> Material.CLOCK;
+            case SETTINGS -> Material.REPEATER;
             case BATTLE_PASS -> Material.CHEST; case CLOSE -> Material.BARRIER; case BACK -> Material.ARROW;
         };
     }
@@ -200,7 +217,7 @@ final class PdaHomeScreen implements Listener, PdaHomeController.Port, Startable
         return switch (action) {
             case RAID -> "raid"; case QUESTS -> "quests"; case STASH -> "stash"; case TRADERS -> "traders";
             case HIDEOUT_MENU -> "hideout"; case HIDEOUT -> "move"; case FACILITIES -> "facilities";
-            case MARKET -> "market"; case PARTY -> "party"; case SETTINGS -> "settings"; case REFRESH -> "refresh";
+            case MARKET -> "market"; case PARTY -> "party"; case SETTINGS -> "settings";
             case BATTLE_PASS -> "pass"; case CLOSE -> "close"; case BACK -> "back";
         };
     }
@@ -216,14 +233,43 @@ final class PdaHomeScreen implements Listener, PdaHomeController.Port, Startable
 
     @Override public void show(Player player, String token, PdaHomeModel.View view, PdaHomeController.Page page) {
         boolean hideoutPage = page == PdaHomeController.Page.HIDEOUT;
-        Inventory inventory = Bukkit.createInventory(null, 27, (hideoutPage ? GuiBackground.PDA_HIDEOUT : GuiBackground.PDA).title());
-        ItemStack head = item(Material.PLAYER_HEAD, Component.text(view.operator(), AMBER), header(view));
-        var skull = (SkullMeta) head.getItemMeta();
-        skull.setOwningPlayer(player);
-        head.setItemMeta(skull);
-        if (!hideoutPage) inventory.setItem(4, head);
-        if (!hideoutPage) inventory.setItem(13, PdaIcons.of(item(Material.EXPERIENCE_BOTTLE, Component.text("統計情報 / Lv." + view.level(), AMBER), header(view)), "stats"));
-        for (var entry : hideoutPage ? PdaHomeModel.hideoutEntries(view) : PdaHomeModel.entries(view)) {
+        var entries = hideoutPage ? PdaHomeModel.hideoutEntries(view) : PdaHomeModel.entries(view);
+        boolean passReady = entries.stream().anyMatch(entry -> entry.action() == Action.BATTLE_PASS && entry.enabled())
+                && battlePass.hasPendingRewards(player);
+        Component title = PdaTerminal.title(hideoutPage ? GuiBackground.TERMINAL_MENU : GuiBackground.TERMINAL_HOME,
+                hideoutPage ? "隠れ家" : "メニュー", hideoutPage ? null : "Lv. " + view.level(), ui -> {
+            for (var entry : entries) {
+                Action action = entry.action();
+                if (action == Action.SETTINGS) continue;
+                String name = switch (action) {
+                    case HIDEOUT_MENU -> "隠れ家";
+                    case TRADERS -> "取引";
+                    default -> entry.title();
+                };
+                var color = !entry.enabled() ? PdaTerminal.DIM
+                        : action == Action.RAID || (action == Action.BATTLE_PASS && passReady) ? PdaTerminal.PRIMARY : PdaTerminal.INK;
+                ui.label(slot(page, action), 18, name, color);
+                if (action == Action.MARKET && view.level() < PdaHomeModel.MARKET_LEVEL && !view.inRaid())
+                    ui.right(2, 167, "Lv." + PdaHomeModel.MARKET_LEVEL, PdaTerminal.DIM);
+                if (action == Action.FACILITIES) ui.right(1, 167, "設置・強化", PdaTerminal.DIM);
+            }
+            if (hideoutPage) {
+                ui.key(24, "戻る", PdaTerminal.KEY);
+            } else {
+                ui.key(36, "情報", PdaTerminal.KEY);
+                ui.key(39, "銃設定", PdaTerminal.KEY);
+                ui.key(42, "閉じる", PdaTerminal.DANGER);
+            }
+        });
+        Inventory inventory = Bukkit.createInventory(null, size(page), title);
+        if (!hideoutPage) {
+            ItemStack head = item(Material.PLAYER_HEAD, Component.text(view.operator(), AMBER), header(view));
+            var skull = (SkullMeta) head.getItemMeta();
+            skull.setOwningPlayer(player);
+            head.setItemMeta(skull);
+            inventory.setItem(36, head);
+        }
+        for (var entry : entries) {
             List<Component> lore = new ArrayList<>();
             lore.add(Component.text(entry.description(), NOTE));
             if (entry.action() == Action.PARTY) {
@@ -237,13 +283,12 @@ final class PdaHomeScreen implements Listener, PdaHomeController.Port, Startable
             }
             ItemStack button = item(entry.enabled() ? icon(entry.action()) : Material.BARRIER, buttonLabel(entry), lore);
             String model = pictogram(entry.action());
-            if (entry.action() == Action.BATTLE_PASS && entry.enabled() && battlePass.hasPendingRewards(player)) model += "_ready";
-            inventory.setItem(slot(page, entry.action()), entry.enabled() ? PdaIcons.of(button, model)
-                    : PdaIcons.off(button, model));
+            if (entry.action() == Action.BATTLE_PASS && entry.enabled() && passReady) model += "_ready";
+            inventory.setItem(slot(page, entry.action()), PdaIcons.terminal(button, model, entry.enabled()));
         }
         Action exit = hideoutPage ? Action.BACK : Action.CLOSE;
-        inventory.setItem(slot(page, exit), PdaIcons.of(item(hideoutPage ? Material.ARROW : Material.BARRIER,
-                Component.text(hideoutPage ? "PDAへ戻る" : "閉じる", NOTE), List.of()), pictogram(exit)));
+        inventory.setItem(slot(page, exit), PdaIcons.terminal(item(hideoutPage ? Material.ARROW : Material.BARRIER,
+                Component.text(hideoutPage ? "PDAへ戻る" : "閉じる", NOTE), List.of()), pictogram(exit), true));
         // 先に新しい画面を登録し、古い画面のCloseイベントによる新セッション削除を防ぐ。
         inventories.put(player.getUniqueId(), new HomeInventory(inventory, token, page));
         player.openInventory(inventory);

@@ -8,6 +8,7 @@ import net.kyori.adventure.text.format.ShadowColor;
 import net.kyori.adventure.text.format.TextColor;
 
 import java.util.List;
+import java.util.function.Consumer;
 
 /**
  * チェスト画面の背景。リソースパックの iem:gui フォントで、タイトルに背景を「文字」として描かせる
@@ -51,7 +52,15 @@ public enum GuiBackground {
     ATTACHMENT(0xE260, 5, null, null, engraving("ВЕРСТАК №3", 169, true), label("武器整備", 10, -1, Ink.MARKER)),
     /** 無料装備 (無料の最低限の装備) */
     SUPPLY(0xE280, 4, "無料装備", "ВЫДАЧА", engraving("КПК-3М", 4, false),
-            label("武器を選ぶ", 8, 0, Ink.AMBER), label("戻る", 27, 3, Ink.RUST), labelRight("受け取る", 149, 3, Ink.AMBER));
+            label("武器を選ぶ", 8, 0, Ink.AMBER), label("戻る", 27, 3, Ink.RUST), labelRight("受け取る", 149, 3, Ink.AMBER)),
+    TERMINAL_HOME(0xE2A0, 5, null, null, engraving("КПК-3М", 4, false)),
+    TERMINAL_MENU(0xE2B0, 3, null, null, engraving("КПК-3М", 4, false)),
+    TERMINAL_STASH_SELECT(0xE2C0, 4, null, null, engraving("КПК-3М", 4, false)),
+    TERMINAL_PARTY_SOLO(0xE2D0, 3, null, null, engraving("КПК-3М", 4, false)),
+    TERMINAL_PARTY(0xE2E0, 3, null, null, engraving("КПК-3М", 4, false)),
+    TERMINAL_PARTY_LARGE(0xE2F0, 5, null, null, engraving("КПК-3М", 4, false)),
+    TERMINAL_STASH_3(0xE380, 3, null, null, engraving("КПК-3М", 4, false)),
+    TERMINAL_STASH_6(0xE390, 6, null, null, engraving("КПК-3М", 4, false));
 
     private static final Key GUI_FONT = Key.key("iem", "gui");
     private static final char SHIFT_TITLE = '';
@@ -155,7 +164,15 @@ public enum GuiBackground {
         return title((page + 1) + "/" + pageCount);
     }
 
+    Component terminalTitle(InventoryPanel.Bag bag, Consumer<DialogLine> labels) {
+        return build("", null, bag, labels);
+    }
+
     private Component build(String overlay, String pageLabel, InventoryPanel.Bag bag) {
+        return build(overlay, pageLabel, bag, null);
+    }
+
+    private Component build(String overlay, String pageLabel, InventoryPanel.Bag bag, Consumer<DialogLine> decoration) {
         // 背景 (白にしないと、タイトルの色 (暗い灰色) で背景が暗く染まる)。描き終えると画面の左から 176 にいる
         Component background = Component.text(tiles + overlay).font(GUI_FONT).color(NamedTextColor.WHITE);
         DialogLine line = new DialogLine(GUI_FONT, SPACE_POS, SPACE_NEG);
@@ -179,6 +196,7 @@ public enum GuiBackground {
             line.moveTo(x - TITLE_X).text(font, l.text(), l.ink().color, null, null);
         }
         if (pageLabel != null) line.moveTo(LABEL_X - TITLE_X).text(pageLabel, Ink.AMBER.color);
+        if (decoration != null) decoration.accept(line);
         InventoryPanel.append(line, chestRows, bag);
         Component labelsComponent = line.build().shadowColor(ShadowColor.none());
         return Component.textOfChildren(background, labelsComponent);

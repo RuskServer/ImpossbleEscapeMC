@@ -23,6 +23,10 @@ public final class PdaIcons {
         return item;
     }
 
+    public static ItemStack terminal(ItemStack item, String name, boolean enabled) {
+        return of(item, "terminal_" + name + (enabled ? "" : "_off"));
+    }
+
     /** 使えない時の見た目 (iem:pda_&lt;name&gt;_off) */
     public static ItemStack off(ItemStack item, String name) {
         return of(item, name + "_off");

@@ -9,12 +9,16 @@ import com.lunar_prototype.impossbleEscapeMC.api.message.MessageText;
 import com.lunar_prototype.impossbleEscapeMC.core.IModule;
 import com.lunar_prototype.impossbleEscapeMC.core.ServiceContainer;
 import com.lunar_prototype.impossbleEscapeMC.gui.GuiBackground;
+import com.lunar_prototype.impossbleEscapeMC.gui.InventoryPanel;
+import com.lunar_prototype.impossbleEscapeMC.gui.PdaTerminal;
 import com.lunar_prototype.impossbleEscapeMC.modules.core.PlayerData;
 import com.lunar_prototype.impossbleEscapeMC.modules.core.PlayerDataModule;
 import com.lunar_prototype.impossbleEscapeMC.util.SerializationUtil;
 import net.kyori.adventure.text.Component;
+import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.ItemStack;
 
 import java.io.IOException;
 
@@ -50,46 +54,59 @@ public class StashModule implements IModule {
             return;
         }
 
-        String serialized = data.getStashPages().get(page);
-        Inventory inv;
-        // 背景は段数ごとに別の画像。帯の液晶にページ番号を出す
-        GuiBackground background = rows == 6 ? GuiBackground.STASH_6 : GuiBackground.STASH_3;
-        Component title = background.title(page + "/" + getMaxUnlockedPage(data.getStashLevel()));
-        
+        String counter = page + "/" + getMaxUnlockedPage(data.getStashLevel());
+        Inventory inventory;
         try {
-            if (serialized != null) {
-                inv = SerializationUtil.deserializeInventory(serialized, title);
-                if (inv.getSize() > rows * 9) {
-                    // 前の版は 1 ページ 6 行だった。縮めると下の段の物が消えるので、その大きさのまま開く
-                    rows = inv.getSize() / 9;
-                    background = rows == 6 ? GuiBackground.STASH_6 : GuiBackground.STASH_3;
-                    title = background.title(page + "/" + getMaxUnlockedPage(data.getStashLevel()));
-                    Inventory same = org.bukkit.Bukkit.createInventory(null, inv.getSize(), title);
-                    for (int i = 0; i < inv.getSize(); i++) same.setItem(i, inv.getItem(i));
-                    inv = same;
-                } else if (inv.getSize() != rows * 9) {
-                    // Ensure size matches current unlock level (in case it was upgraded)
-                    Inventory newInv = org.bukkit.Bukkit.createInventory(null, rows * 9, title);
-                    for (int i = 0; i < Math.min(inv.getSize(), newInv.getSize()); i++) {
-                        newInv.setItem(i, inv.getItem(i));
-                    }
-                    inv = newInv;
-                }
-            } else {
-                inv = org.bukkit.Bukkit.createInventory(null, rows * 9, title);
+            Inventory saved = loadPage(data, page);
+            int capacity = pageCapacity(rows, saved);
+            Component title = pageTitle(capacity, counter, freeSlots(capacity, saved), null);
+            inventory = Bukkit.createInventory(null, capacity, title);
+            if (saved != null) {
+                for (int i = 0; i < saved.getSize(); i++) inventory.setItem(i, saved.getItem(i));
             }
-        } catch (Exception e) {
-            // 読めないページは開かない (空のページを開くと、閉じた時に空で上書きして中身が消える)。データはそのまま残す
-            org.bukkit.Bukkit.getLogger().log(java.util.logging.Level.WARNING,
-                    "スタッシュのページを読めませんでした: " + player.getName() + " ページ " + page, e);
+        } catch (IOException | ClassNotFoundException | RuntimeException e) {
+            // 読めないページを空で上書きしない。
+            plugin.getLogger().log(java.util.logging.Level.WARNING, "スタッシュのページを読めませんでした: " + player.getName() + " ページ " + page, e);
             Messages.chat(player, "iem.inventory.stashmodule.openstash.notice_002", MessageText.of("iem.inventory.stashmodule.openstash.notice_002", MessageText.payload(MessageText.of("iem.inventory.stashmodule.openstash.notice_002.text_01", page).color(net.kyori.adventure.text.format.NamedTextColor.RED))));
             return;
         }
+        new StashGUI(player, inventory, page, this, plugin, overlay, counter).open();
+    }
 
-        // バックパックの表示に切り替えた時のタイトル (下の欄の名前と背景だけが変わる)
-        GuiBackground shown = inv.getSize() == 54 ? GuiBackground.STASH_6 : GuiBackground.STASH_3;
-        String pageLabel = page + "/" + getMaxUnlockedPage(data.getStashLevel());
-        new StashGUI(player, inv, page, this, plugin, overlay, bag -> shown.title(pageLabel, bag)).open();
+    record PageSpace(int free, int capacity) {
+        String display() { return free + "/" + capacity; }
+    }
+
+    PageSpace pageSpace(PlayerData data, int page) throws IOException, ClassNotFoundException {
+        int rows = getRows(data.getStashLevel(), page);
+        if (rows == 0) return null;
+        Inventory saved = loadPage(data, page);
+        int capacity = pageCapacity(rows, saved);
+        return new PageSpace(freeSlots(capacity, saved), capacity);
+    }
+
+    private Inventory loadPage(PlayerData data, int page) throws IOException, ClassNotFoundException {
+        String serialized = data.getStashPages().get(page);
+        return serialized == null ? null : SerializationUtil.deserializeInventory(serialized, Component.empty());
+    }
+
+    static int pageCapacity(int rows, Inventory saved) {
+        // 旧バージョンに保存された54枠も維持する。
+        return Math.max(rows * 9, saved == null ? 0 : saved.getSize());
+    }
+
+    static int freeSlots(int capacity, Inventory inventory) {
+        if (inventory == null) return capacity;
+        for (ItemStack item : inventory.getContents()) {
+            if (item != null && !item.getType().isAir()) capacity--;
+        }
+        return capacity;
+    }
+
+    static Component pageTitle(int capacity, String counter, int free, InventoryPanel.Bag bag) {
+        GuiBackground background = capacity == 54 ? GuiBackground.TERMINAL_STASH_6 : GuiBackground.TERMINAL_STASH_3;
+        return PdaTerminal.title(background, "倉庫", counter, bag,
+                ui -> ui.headerLabel(83, "空き " + free + "/" + capacity));
     }
 
     public void saveStash(Player player, int page, Inventory inventory) {
