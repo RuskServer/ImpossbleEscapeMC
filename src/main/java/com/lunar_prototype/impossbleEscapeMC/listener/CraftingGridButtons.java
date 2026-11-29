@@ -232,8 +232,8 @@ public final class CraftingGridButtons extends PacketListenerAbstract implements
         User user = event.getUser();
         if (user == null || user.getUUID() == null) return;
         Set<Integer> slots = shownFor(user);
-        // ボタンが無くても、ロビーの占有マスは差し込む (ボタンが無い時に送り直された持ち物で、占有マスが消えていた)
-        if (slots.isEmpty() && costSlotOverlays.getOrDefault(user.getUUID(), Map.of()).isEmpty()) return;
+        var overlays = costSlotOverlays.getOrDefault(user.getUUID(), Map.of());
+        if (slots.isEmpty() && overlays.isEmpty()) return;
 
         if (event.getPacketType() == PacketType.Play.Server.SET_SLOT) {
             WrapperPlayServerSetSlot packet = new WrapperPlayServerSetSlot(event);
@@ -242,9 +242,9 @@ public final class CraftingGridButtons extends PacketListenerAbstract implements
                     packet.setItem(iconFor(event.getUser(), packet.getSlot()));
                     event.markForReEncode(true);
                 } else {
-                    var overlays = costSlotOverlays.get(event.getUser().getUUID());
-                    var overlay = overlays != null ? overlays.get(packet.getSlot()) : null;
-                    if (overlay != null) {
+                    var overlay = overlays.get(packet.getSlot());
+                    // 更新前の占有表示が残っていても、今届いた実アイテムを優先する。
+                    if (overlay != null && packet.getItem().isEmpty()) {
                         packet.setItem(overlay);
                         event.markForReEncode(true);
                     }
@@ -257,14 +257,16 @@ public final class CraftingGridButtons extends PacketListenerAbstract implements
                 for (int slot : slots) {
                     if (slot < items.size()) items.set(slot, iconFor(event.getUser(), slot));
                 }
-                Map<Integer, com.github.retrooper.packetevents.protocol.item.ItemStack> overlays = costSlotOverlays.get(event.getUser().getUUID());
-                if (overlays != null) {
-                    overlays.forEach((slot, icon) -> {
-                        if (slot < items.size() && !slots.contains(slot)) items.set(slot, icon);
-                    });
+                for (var entry : overlays.entrySet()) {
+                    int slot = entry.getKey();
+                    if (slot < items.size() && !slots.contains(slot) && items.get(slot).isEmpty()) {
+                        items.set(slot, entry.getValue());
+                    }
                 }
-                packet.setItems(items);
-                event.markForReEncode(true);
+                if (!items.equals(packet.getItems())) {
+                    packet.setItems(items);
+                    event.markForReEncode(true);
+                }
             }
         }
     }
