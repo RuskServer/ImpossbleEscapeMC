@@ -11,9 +11,7 @@ import com.lunar_prototype.impossbleEscapeMC.util.PDCKeys;
 import org.bukkit.Bukkit;
 import org.bukkit.Chunk;
 import org.bukkit.Location;
-import org.bukkit.Sound;
 import org.bukkit.block.Block;
-import org.bukkit.block.data.Openable;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Mob;
@@ -106,6 +104,8 @@ public class ScavController {
     /** 相手から見えていない時に、経路探索で立ち位置を移る速さ */
     private static final double RELOCATE_SPEED = 1.8;
     /** 立ち位置へ経路探索で歩いている (照準で向きを上書きしない) */
+    private final ScavDoorPassage doorway = new ScavDoorPassage();
+    private int pressureSince = Integer.MIN_VALUE / 2, lastPressure = Integer.MIN_VALUE / 2;
     private boolean followingPath = false;
     /** 見失って・撃たれてからこのtickの間は、撃ち合いの最中とみなす (立ち位置を選んで戦う) */
     private static final int ENGAGED_MEMORY_TICKS = 200;
@@ -422,6 +422,8 @@ public class ScavController {
         this.brain = new ScavBrain(scav, brainLevel);
         this.vision = new ScavVision(scav);
         this.squad = new ScavSquad(this);
+        scav.getPathfinder().setCanOpenDoors(true);
+        scav.getPathfinder().setCanPassDoors(true);
         this.tactics = new ScavTactics(scav, brain,individual);
         this.positioning = new TacticalPositioning(scav);
         this.withdrawal = new ScavWithdrawal(scav);
@@ -493,6 +495,7 @@ public class ScavController {
         if(direct!=null&&!withinBossPost(direct)||peek!=null&&!withinBossPost(peek))invalid=true;
         if(!invalid&&!bossReturning)return false;
         if(!bossReturning) {
+            doorway.clear();
             tactics.cancelPeek();tactics.stopMoving();positioning.clear();withdrawal.clear();squad.releaseSearch();
             tactics.setTacticalCoverLoc(null);tactics.setCoverStayTicks(0);
             scav.getPathfinder().stopPathfinding();followingPath=false;isSprinting=false;
@@ -666,6 +669,8 @@ public class ScavController {
         // 装備チェック
         ScavWeapon weapon = resolveWeapon();
         if (weapon == null) {
+            if (doorway.move(scav, tactics, Bukkit.getCurrentTick())) followingPath = true;
+            enforceSoundBoundary();
             logSnapshotIfNeeded(raidSessionId, target, canSeeTarget, 0.0f, new int[] {8, 1});
             return;
         }
@@ -791,10 +796,11 @@ public class ScavController {
         }
         if (tactics.getPeekPhase() > 0) {
             movementStability.clearMovement();
+            doorway.openOnly(scav, tactics);
             tactics.handlePeekManeuver(canSeeTarget, System.currentTimeMillis() >= fireHoldUntil, this::applyShotAimToEntity,
                     weapon, aimDifficulty(), isSprinting, lastMobShotTime, t -> lastMobShotTime = t);
             enforceSoundBoundary();
-            checkAndInteractWithDoors();
+
             logSnapshotIfNeeded(raidSessionId, target, canSeeTarget, tacticalAdvice, actions);
             return;
         }
@@ -822,7 +828,13 @@ public class ScavController {
         // 見失った直後の追跡・顔出し・弾切れや負傷で物陰へ下がっている間は、そちらを優先する
         boolean retreatingToCover = tactics.getTacticalCoverLoc() != null && tactics.getCoverStayTicks() > 0;
         boolean fetchingAmmo = fetchAmmoFromAlly(weapon) || handleUnarmed(target);
-        boolean positioned = !fetchingAmmo && !assisting && pursuitSteps == 0 && !retreatingToCover
+        if (fetchingAmmo) doorway.openOnly(scav, tactics);
+        boolean passingDoor = !fetchingAmmo && doorway.move(scav, tactics, sightTick);
+        if (passingDoor) {
+            followingPath = true;
+            isSprinting = false;
+        }
+        boolean positioned = passingDoor || !fetchingAmmo && !assisting && pursuitSteps == 0 && !retreatingToCover
                 && (recoveringSight || isEngaged(canSeeTarget) || withdrawal.active() || Bukkit.getCurrentTick() < withdrawUntilTick
                     || "WITHDRAW".equals(brain.getCurrentModeName()))
                 && handlePositioning(target, canSeeTarget);
@@ -869,13 +881,17 @@ public class ScavController {
         }
 
         enforceSoundBoundary();
-        checkAndInteractWithDoors();
+        if (!passingDoor && !followingPath && canSeeTarget && !needsReload && !fetchingAmmo
+                && !isSprinting && sightTick - lastPressure <= 20 && sightTick - pressureSince >= 6
+                && System.currentTimeMillis() >= fireHoldUntil) {
+            tactics.tryEvasiveJump(target);
+        }
 
         // 射撃 (経路探索で回り込んでいる間は進む方向を向いているため撃たない)
         if (!followingPath) {
             long now = System.currentTimeMillis();
             long interval = (long) (60000.0 / weapon.rpm());
-            if (canSeeTarget && actions[1] == 0) {
+            if (canSeeTarget && actions[1] == 0 && movingAimReady(target)) {
                 applyAimToEntity();
                 if (now >= fireHoldUntil && now - lastMobShotTime >= interval) {
                     boolean fullAuto = useFullAuto(weapon);
@@ -902,7 +918,7 @@ public class ScavController {
                 }
             } else if (!canSeeTarget && suppressiveFire(weapon, now)) {
                 // 見えない相手が出てきそうな所へ撃ち込んだ
-            } else if (actions[1] == 0 && target != null && !unarmed) {
+            } else if (!canSeeTarget && actions[1] == 0 && target != null && !unarmed) {
                 tactics.handleJumpShot(target);
             }
         }
@@ -1380,6 +1396,8 @@ public class ScavController {
         // 顔出しの移動中も相手へ照準を向ける。残った射撃だけ止め、横移動入力は照準更新後に与える。
         if (tactics.isPeekTraveling() && gunner != null) gunner.stopTrigger();
         LivingEntity target = scav.getTarget();
+        if (gunner != null && gunner.heldAim() != null && tactics.directMoveDestination() != null
+                && (!sawTargetLastStep || !movingAimReady(target) || !scav.hasLineOfSight(target))) gunner.stopTrigger();
         Vector ideal = null;
         double stepLerp;
         if (sawTargetLastStep && target != null && target.isValid() && target.getWorld() == scav.getWorld()) {
@@ -1402,6 +1420,13 @@ public class ScavController {
         double tickLerp = 1.0 - Math.pow(1.0 - stepLerp, 1.0 / STEP_TICKS);
         currentAimVector = currentAimVector.clone().add(ideal.subtract(currentAimVector).multiply(tickLerp)).normalize();
         applyAimToEntity();
+    }
+
+    private boolean movingAimReady(LivingEntity target) {
+        if (tactics.directMoveDestination() == null) return true;
+        if (currentAimVector == null || target == null) return false;
+        Vector toward = target.getEyeLocation().toVector().subtract(scav.getEyeLocation().toVector());
+        return currentAimVector.dot(toward) >= .90 * toward.length();
     }
 
     private void applyAimToEntity() {
@@ -1581,6 +1606,7 @@ public class ScavController {
     }
 
     private void clearSoundInvestigation(String reason) {
+        doorway.clear();
         if (!soundOnlyContact) return;
         soundOnlyContact = false;
         if (reason.equals("HOME_BOUNDARY")) soundSearchBlockedUntil = Bukkit.getCurrentTick() + 40;
@@ -1825,25 +1851,39 @@ public class ScavController {
         }
         inCoverSinceTick = -1;
         // すぐ隣の遮蔽まで直進できる時だけ、敵を向いたまま下がる。
-        if (canSeeTarget && scav.getLocation().distanceSquared(plan.destination()) <= 16
-                && TacticalPositioning.walkableStraight(scav.getLocation(), plan.destination())
-                && tactics.moveWithdrawalDirectTo(plan.destination(), 1.35)) {
+        Location here = scav.getLocation();
+        Location step = plan.destination();
+        if (here.distanceSquared(step) > 16 && plan.path() != null) {
+            // 評価済みの経路の最初の曲がり角を飛ばさず、通過済みの点から順に進む。
+            var points = plan.path().getPoints();
+            int index = Math.max(withdrawal.walkingPoint(), plan.path().getNextPointIndex());
+            while (index < points.size() && here.distanceSquared(points.get(index)) <= .8) index++;
+            withdrawal.walkingPoint(index);
+            if (index < points.size()) step = points.get(index);
+        }
+        if (canSeeTarget && here.distanceSquared(step) <= 16
+                && TacticalPositioning.walkableStraight(here, step)
+                && tactics.canWalkFacingThreat(step, threat)
+                && tactics.moveDirectTo(step, 1)) {
             withdrawal.directMovement(true);
             followingPath = false;
             isSprinting = false;
             return true;
         }
+        boolean wasWalking = withdrawal.wasWalking();
         withdrawal.directMovement(false);
         tactics.cancelDirectMove();
         var active = scav.getPathfinder().getCurrentPath();
         if (active == null || active.getNextPoint() == null || active.getFinalPoint() == null
                 || active.getFinalPoint().distanceSquared(plan.destination()) > 2.25) {
-            if (plan.path() == null || !scav.getPathfinder().moveTo(plan.path(), RELOCATE_SPEED)) {
+            var path = wasWalking ? scav.getPathfinder().findPath(plan.destination()) : plan.path();
+            if (path == null || !path.canReachFinalPoint() || !scav.getPathfinder().moveTo(path, RELOCATE_SPEED)) {
                 withdrawal.reject(now);
                 followingPath = false;
                 isSprinting = false;
                 return false;
             }
+            if (wasWalking) withdrawal.resumePath(path);
         }
         followingPath = true;
         isSprinting = true;
@@ -2092,6 +2132,11 @@ public class ScavController {
     }
 
     public void addSuppression(float amount) {
+        if (amount > 0) {
+            int now = Bukkit.getCurrentTick();
+            if (now - lastPressure > 20) pressureSince = now;
+            lastPressure = now;
+        }
         float before = suppression;
         suppression = Math.min(1.0f, suppression + amount);
         // 至近弾が続いて頭を上げられなくなった瞬間に叫ぶ
@@ -2148,30 +2193,6 @@ public class ScavController {
     private void releaseChunkTicket() {
         if (chunkLease != null) { chunkLease.close(); chunkLease = null; }
         currentChunk = null;
-    }
-
-    private void checkAndInteractWithDoors() {
-        Location loc = scav.getLocation();
-        Vector dir = loc.getDirection().setY(0).normalize();
-        tryOpenDoor(loc.getBlock());
-        tryOpenDoor(loc.clone().add(0, 1, 0).getBlock());
-        for (double d : new double[]{1.0, 1.5}) {
-            if (tryOpenDoor(loc.clone().add(dir.clone().multiply(d)).getBlock()) || 
-                tryOpenDoor(loc.clone().add(0, 1, 0).add(dir.clone().multiply(d)).getBlock())) break;
-        }
-    }
-
-    private boolean tryOpenDoor(Block block) {
-        if (block.getType().toString().contains("TRAPDOOR")) return false;
-        if (block.getBlockData() instanceof Openable openable && !openable.isOpen()) {
-            openable.setOpen(true);
-            block.setBlockData(openable);
-            Sound s = block.getType().toString().contains("IRON") ? Sound.BLOCK_IRON_DOOR_OPEN : 
-                     (block.getType().toString().contains("FENCE_GATE") ? Sound.BLOCK_FENCE_GATE_OPEN : Sound.BLOCK_WOODEN_DOOR_OPEN);
-            block.getWorld().playSound(block.getLocation(), s, 1.0f, 1.0f);
-            return true;
-        }
-        return false;
     }
 
     /**

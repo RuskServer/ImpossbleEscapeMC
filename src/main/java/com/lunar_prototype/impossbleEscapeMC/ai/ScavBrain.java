@@ -313,8 +313,6 @@ public class ScavBrain {
                 if (canSee) {
                     // 10m以内の至近距離では、迷わず最短距離で突っ込む (混乱を誘う)
                     if (dist < 10.0) {
-                        // 至近距離突撃中は、たまにジャンプを混ぜてヘッドショットを避ける
-                        if (r < 0.3f) return 5; // Jump
                         return 0; // Approach
                     }
                     // 少し距離がある場合はレレレを混ぜながら

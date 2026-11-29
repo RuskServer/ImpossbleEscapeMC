@@ -304,6 +304,7 @@ public final class DatapackGunner {
         float yaw = held!=null ? held.yaw() : eye.getYaw();
         float pitch = held!=null ? held.pitch() : eye.getPitch();
         handle.snapTo(eye.getX(), eye.getY() - handle.getEyeHeight(), eye.getZ(), yaw, pitch);
+        handle.setOnGround(owner.isOnGround());
         handle.setYHeadRot(yaw);
         if (handle.level() instanceof ServerLevel level && handle.connection != null && level.players().contains(handle)) {
             level.getChunkSource().move(handle);

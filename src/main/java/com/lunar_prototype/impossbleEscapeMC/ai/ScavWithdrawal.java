@@ -20,12 +20,20 @@ final class ScavWithdrawal {
     private int retryAt;
     private boolean arrived;
     private boolean directMovement;
+    private int walkingPoint;
+    int walkingPoint() { return walkingPoint; }
+    void walkingPoint(int point) { walkingPoint = point; }
     private static int searchTick=Integer.MIN_VALUE;
     private static int searches;
 
     ScavWithdrawal(Mob mob){this.mob=mob;}
     boolean active(){return plan!=null;}
     boolean arrived(){return arrived;}
+    boolean wasWalking() { return directMovement; }
+    void resumePath(Pathfinder.PathResult path) {
+        plan = new Plan(plan.destination, path, plan.hidden);
+        walkingPoint = 0;
+    }
     void directMovement(boolean direct){directMovement=direct;}
     void clear(){plan=null;arrived=false;directMovement=false;progress=null;retryAt=0;rejected.clear();}
     void reject(int now) {
@@ -37,7 +45,7 @@ final class ScavWithdrawal {
         if(plan!=null) {
             Location here=mob.getLocation();
             if(plan.destination.getWorld()!=here.getWorld() || !standable(plan.destination)) {reject(now);return null;}
-            double remaining=directMovement?here.distance(plan.destination):remaining(here,plan.path,plan.destination);
+            double remaining=directMovement && here.distanceSquared(plan.destination)<=16 ? here.distance(plan.destination) : remaining(here,plan.path,plan.destination);
             arrived=here.distanceSquared(plan.destination)<=1.0 && (!plan.hidden || hidden(here,threat));
             boolean exposed=!hidden(plan.destination,threat);
             if((plan.hidden && exposed) || (threatWhenPlanned.distanceSquared(threat)>16 && exposed)
@@ -53,6 +61,7 @@ final class ScavWithdrawal {
         searches++;
         plan=choose(threat,now);retryAt=now+20;
         if(plan!=null){
+            walkingPoint = 0;
             threatWhenPlanned=threat.clone();progress=new WithdrawalRouteCost.Progress(now);
             arrived=mob.getLocation().distanceSquared(plan.destination)<=1 && (!plan.hidden || hidden(mob.getLocation(),threat));
         }
@@ -112,9 +121,9 @@ final class ScavWithdrawal {
         }
         return samples;
     }
-    private static double remaining(Location here,Pathfinder.PathResult path,Location end) {
+    private double remaining(Location here,Pathfinder.PathResult path,Location end) {
         if(path==null)return here.distance(end);
-        List<Location> points=path.getPoints();int index=Math.min(points.size(),Math.max(0,path.getNextPointIndex()));
+        List<Location> points=path.getPoints();int index=Math.min(points.size(),Math.max(walkingPoint,path.getNextPointIndex()));
         double length=0;Location previous=here;
         for(int i=index;i<points.size();i++){length+=previous.distance(points.get(i));previous=points.get(i);}
         return length+previous.distance(end);

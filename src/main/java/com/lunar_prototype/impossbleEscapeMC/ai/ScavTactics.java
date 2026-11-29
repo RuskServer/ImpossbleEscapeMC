@@ -132,12 +132,6 @@ public class ScavTactics {
             case 0: moveVec.add(toTarget.clone().multiply(1.0)); break;
             case 1: moveVec.add(toTarget.clone().multiply((dist - preferredRange) * 0.2)); break;
             case 2: moveVec.add(toTarget.clone().multiply(-1.2)); break;
-            case 5:
-                if (scav.isOnGround() && jumpCooldown <= 0) {
-                    scav.setVelocity(scav.getVelocity().add(new Vector(0, 0.45, 0)));
-                    jumpCooldown = 60;
-                }
-                break;
         }
 
         double centrifugalWeight = ((action == 3 || action == 4) ? 1.5 : 0.8) * orbitScale;
@@ -176,7 +170,9 @@ public class ScavTactics {
     /** 直接移動の行き先。MoveControl は行き先を与えた次の1tickしか動かないため、毎tick与え直す (tickDirectMove) */
     private Location directTarget;
     private double directSpeed;
-    private boolean directWithdrawal;
+    private int nextDodgeCheck;
+    private double directArrivalDistance;
+    private boolean doorStep;
     private final ScavCombatMotion combatMotion = new ScavCombatMotion();
     /** 判断 (3tickごと) で更新されなくなったら直接移動をやめる tick */
     private int directUntilTick;
@@ -191,20 +187,58 @@ public class ScavTactics {
         return moveDirect(dest, speed);
     }
 
-    /** 専用退避は従来の速度を維持する。射撃位置への横移動と同じ入口にはしない。 */
-    public boolean moveWithdrawalDirectTo(Location dest, double speed) { return moveDirect(dest, speed, true); }
+    boolean walkThroughDoor(Location dest, boolean aligning) {
+        return moveDirect(dest, aligning ? .7 : 1, aligning ? .08 : DIRECT_ARRIVE_DISTANCE, true);
+    }
 
-    private boolean moveDirect(Location dest, double speed) { return moveDirect(dest, speed, false); }
+    boolean canWalkFacingThreat(Location step, Location threat) {
+        Location here = scav.getLocation();
+        Vector direction = step.toVector().subtract(here.toVector()).setY(0);
+        Vector facing = threat.toVector().subtract(here.toVector()).setY(0);
+        return direction.dot(facing) <= .35 * direction.length() * facing.length();
+    }
 
-    private boolean moveDirect(Location dest, double speed, boolean withdrawal) {
+    /** 至近弾を認識してから、実際に横へ歩いている個体だけが時々跳ぶ。 */
+    void tryEvasiveJump(LivingEntity target) {
+        int now = org.bukkit.Bukkit.getCurrentTick();
+        if (directTarget == null || !scav.isOnGround() || jumpCooldown > 0 || now < nextDodgeCheck) return;
+        Vector velocity = scav.getVelocity().setY(0);
+        if (velocity.lengthSquared() < .0016) return;
+        Vector across = target.getLocation().toVector().subtract(scav.getLocation().toVector()).setY(0);
+        if (Math.abs(velocity.dot(across)) > .7 * velocity.length() * across.length()) return;
+        nextDodgeCheck = now + 20;
+        if (Math.random() >= .12) return;
+        Location here = scav.getLocation();
+        Vector travel = velocity.normalize();
+        // 周囲と着地先に空間がある平地に限る。細い戸口では跳ばない。
+        for (int x = -1; x <= 1; x++) for (int z = -1; z <= 1; z++) {
+            var feet = here.getBlock().getRelative(x, 0, z);
+            for (int y = 0; y <= 3; y++)
+                if (!feet.getRelative(0, y, 0).isEmpty()) return;
+        }
+        if (!TacticalPositioning.walkableStraight(here, here.clone().add(travel.multiply(2)))) return;
+        jumpNormally();
+        jumpCooldown = 60;
+    }
+
+    private void jumpNormally() {
+        ((org.bukkit.craftbukkit.entity.CraftMob) scav).getHandle().getJumpControl().jump();
+    }
+
+    private boolean moveDirect(Location dest, double speed) {
+        return moveDirect(dest, speed, DIRECT_ARRIVE_DISTANCE, false);
+    }
+
+    private boolean moveDirect(Location dest, double speed, double arrivalDistance, boolean doorStep) {
         if (!canStepStraight(dest)) {
             endStrafe();
             return false;
         }
         scav.getPathfinder().stopPathfinding();
         directTarget = dest.clone();
+        this.doorStep = doorStep;
         directSpeed = speed;
-        directWithdrawal = withdrawal;
+        directArrivalDistance = arrivalDistance;
         directUntilTick = org.bukkit.Bukkit.getCurrentTick() + ScavController.STEP_TICKS + 1;
         tickDirectMove();
         return true;
@@ -294,7 +328,7 @@ public class ScavTactics {
         if (peekPhase != 0) { tickPeekMove(); return; }
         if (directTarget == null) return;
         if (org.bukkit.Bukkit.getCurrentTick() > directUntilTick || directTarget.getWorld() != scav.getWorld()
-                || scav.getLocation().distanceSquared(directTarget) < DIRECT_ARRIVE_DISTANCE * DIRECT_ARRIVE_DISTANCE) {
+                || scav.getLocation().distanceSquared(directTarget) < directArrivalDistance * directArrivalDistance) {
             endStrafe();
             return;
         }
@@ -305,18 +339,15 @@ public class ScavTactics {
         if (length < 1.0E-4) return;
         dx /= length;
         dz /= length;
-        if (!directWithdrawal) {
+        if (doorStep) {
+            // MoveControl の横歩きは扉の経路ノードで前進入力に置換され得る。戸口だけ通常歩行で誘導する。
+            double attribute = handle.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED);
+            var input = combatMotion.step(dx * directSpeed, dz * directSpeed, attribute, org.bukkit.Bukkit.getCurrentTick());
+            double speed = Math.min(Math.hypot(input.x(), input.z()), length);
+            handle.getMoveControl().setWantedPosition(directTarget.getX(), directTarget.getY(), directTarget.getZ(), speed);
+        } else {
             applyCombatInput(dx * directSpeed, dz * directSpeed);
-            return;
         }
-        combatMotion.clear();
-        // 向き (yaw) の前方は (-sin, cos)、MoveControl の横方向 (xxa の正) は (cos, sin)
-        double yaw = Math.toRadians(handle.getYRot());
-        float forward = (float) (-dx * Math.sin(yaw) + dz * Math.cos(yaw));
-        float right = (float) (dx * Math.cos(yaw) + dz * Math.sin(yaw));
-        net.minecraft.world.entity.ai.control.MoveControl control = handle.getMoveControl();
-        control.strafe(forward, right);
-        setStrafeSpeed(control, directSpeed);
     }
 
     private static java.lang.reflect.Field strafeSpeedField;
@@ -583,7 +614,7 @@ public class ScavTactics {
         peekPhase = 1;
         peekTicks = 0;
         if (jump && scav.isOnGround() && jumpCooldown <= 0) {
-            scav.setVelocity(scav.getVelocity().add(new Vector(0, 0.45, 0)));
+            jumpNormally();
             jumpCooldown = 20;
         }
         return true;
@@ -626,7 +657,7 @@ public class ScavTactics {
     public void handleJumpShot(LivingEntity target) {
         if (scav.isOnGround() && jumpCooldown <= 0 && checkJumpShotVision(target)) {
             if (Math.random() < 0.4) {
-                scav.setVelocity(scav.getVelocity().add(new Vector(0, 0.45, 0)));
+                jumpNormally();
                 jumpCooldown = 40;
             }
         }
