@@ -123,14 +123,26 @@ public final class DatapackAmmo {
 
     /** 銃1丁ごとのID。まだ無ければnull */
     public static String instanceId(ItemStack gun) {
-        String id = state(gun).getStringOr(INSTANCE_ID_KEY, "");
+        if (gun == null || gun.getType().isAir()) return null;
+        CustomData data = CraftItemStack.unwrap(gun).get(DataComponents.CUSTOM_DATA);
+        if (data == null) return null;
+        CompoundTag root = data.getUnsafe();
+        String id = root.getStringOr(INSTANCE_ID_KEY, "");
+        if (id.isEmpty()) id = root.getCompoundOrEmpty("toisarm").getCompoundOrEmpty("state").getStringOr(INSTANCE_ID_KEY, "");
         return id.isEmpty() ? null : id;
     }
 
-    /** 銃1丁ごとのIDを付けた銃を返す */
+    /** 比較対象に残る場所に個体IDを置く。旧形式の銃は既存のIDを引き継ぐ。 */
     public static ItemStack withInstanceId(ItemStack gun) {
-        String id = UUID.randomUUID().toString();
-        return editState(gun, state -> state.putString(INSTANCE_ID_KEY, id));
+        var original = CraftItemStack.unwrap(gun);
+        CustomData data = original.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY);
+        if (!data.getUnsafe().getStringOr(INSTANCE_ID_KEY, "").isEmpty()) return gun;
+        CompoundTag root = data.copyTag();
+        String legacy = root.getCompoundOrEmpty("toisarm").getCompoundOrEmpty("state").getStringOr(INSTANCE_ID_KEY, "");
+        root.putString(INSTANCE_ID_KEY, legacy.isEmpty() ? UUID.randomUUID().toString() : legacy);
+        var updated = original.copy();
+        updated.set(DataComponents.CUSTOM_DATA, CustomData.of(root));
+        return CraftItemStack.asBukkitCopy(updated);
     }
 
     static ItemStack editState(ItemStack gun, java.util.function.Consumer<CompoundTag> edit) {
