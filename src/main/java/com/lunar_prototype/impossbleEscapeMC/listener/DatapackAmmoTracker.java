@@ -10,6 +10,8 @@ import com.lunar_prototype.impossbleEscapeMC.item.datapack.DatapackAmmo;
 import com.lunar_prototype.impossbleEscapeMC.item.datapack.DatapackGunCondition;
 import com.lunar_prototype.impossbleEscapeMC.item.factory.ItemFactory;
 import com.lunar_prototype.impossbleEscapeMC.item.registry.ItemRegistry;
+import com.destroystokyo.paper.event.server.ServerTickEndEvent;
+import io.papermc.paper.datacomponent.DataComponentTypes;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
@@ -28,6 +30,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.Objects;
 
 /**
  * データパック銃のリロードに弾を使わせる (データパックを書き換えずに)。
@@ -60,6 +63,46 @@ public final class DatapackAmmoTracker implements Runnable, Listener {
     }
 
     private final Map<UUID, Seen> seen = new HashMap<>();
+    private static final String AIM_INPUT = "toisarm.input.lclick";
+    private record AimedGun(UUID world, int slot, String instance, Integer tint, int tick) {}
+    private final Map<UUID, AimedGun> aimed = new HashMap<>();
+
+    /** データパックの処理後に、同じ銃の塗装変更・1tickだけの空欄で消されたADS入力を引き継ぐ。 */
+    @EventHandler
+    public void onTickEnd(ServerTickEndEvent event) {
+        int now = event.getTickNumber();
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            UUID id = player.getUniqueId();
+            AimedGun last = aimed.get(id);
+            boolean aiming = player.getScoreboardTags().contains(AIM_INPUT);
+            if (last == null && !aiming) continue;
+            if (player.isDead() || DatapackGunnerManager.isGunner(player)) {
+                aimed.remove(id);
+                continue;
+            }
+            var inventory = player.getInventory();
+            ItemStack gun = inventory.getItemInMainHand();
+            UUID world = player.getWorld().getUID();
+            int slot = inventory.getHeldItemSlot();
+            if (gun.getType().isAir() && last != null && now - last.tick() == 1 && world.equals(last.world())) continue;
+            String instance = DatapackAmmo.instanceId(gun);
+            if (instance == null) {
+                aimed.remove(id);
+                continue;
+            }
+            var dye = gun.getData(DataComponentTypes.DYED_COLOR);
+            Integer tint = dye == null ? null : dye.color().asRGB();
+            if (!aiming && last != null && world.equals(last.world()) && slot == last.slot()
+                    && instance.equals(last.instance()) && (now - last.tick() == 2
+                    || !Objects.equals(tint, last.tint()))
+                    && score(player, "toisarm.animation_id", -1) == 8) {
+                aiming = player.addScoreboardTag(AIM_INPUT);
+            }
+            if (aiming) aimed.put(id, new AimedGun(world, slot, instance, tint, now));
+            else aimed.remove(id);
+        }
+    }
+
     private int tick;
 
     @Override
@@ -70,6 +113,16 @@ public final class DatapackAmmoTracker implements Runnable, Listener {
             if (DatapackGunnerManager.isGunner(player)) {
                 player.addScoreboardTag(ENOUGH_AMMO_TAG);
                 continue;
+            }
+            var inventory = player.getInventory();
+            ItemStack offhand = inventory.getItemInOffHand();
+            if (!offhand.getType().isAir() && DatapackGunCatalog.gunIdOf(offhand) != null
+                    && Bukkit.getEntity(DatapackWorkEntityGuard.WORK_UUID) == null) {
+                // GUIなどから直接オフハンドに置かれた場合も、失敗する swap_items より先に戻す。
+                ItemStack main = inventory.getItemInMainHand().clone();
+                inventory.setItemInMainHand(offhand.clone());
+                inventory.setItemInOffHand(main);
+                signalSwap(player);
             }
             update(player);
             if (refreshStoredDisplays) syncStoredGunDisplays(player);
@@ -96,20 +149,14 @@ public final class DatapackAmmoTracker implements Runnable, Listener {
             seen.remove(id);
             return;
         }
-        ItemStack conditioned = DatapackGunCondition.ensure(gun);
+        ItemStack conditioned = DatapackAmmo.withInstanceId(DatapackGunCondition.ensure(gun));
         if (conditioned != gun) {
             gun = conditioned;
             player.getInventory().setItemInMainHand(gun);
         }
         String caliber = DatapackAmmo.caliberOf(gunId);
         boolean limited = DatapackAmmo.hasAmmoFor(caliber);
-        // 銃1丁ごとのIDを付ける (データパックは state を持ち替えの判定に使わないため、書いても持ち替え扱いにならない)
         String instanceId = DatapackAmmo.instanceId(gun);
-        if (instanceId == null) {
-            gun = DatapackAmmo.withInstanceId(gun);
-            player.getInventory().setItemInMainHand(gun);
-            instanceId = DatapackAmmo.instanceId(gun);
-        }
 
         int rounds = rounds(gun);
         int capacity = score(player, "toisarm.state.ammo_capacity", -1);
@@ -297,12 +344,20 @@ public final class DatapackAmmoTracker implements Runnable, Listener {
      * 同じ操作をBukkitのイベントで受ける。どちらがリロードかはプレイヤーのデータパック設定に従う
      */
 
-    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onSwapHands(PlayerSwapHandItemsEvent event) {
+        Player player = event.getPlayer();
         ItemStack gun = event.getOffHandItem();
-        if (DatapackGunCatalog.gunIdOf(gun) != null && score(event.getPlayer(), KEYBIND_SWAP, KEYBIND_RELOAD) == KEYBIND_RELOAD) {
-            reloadPressed(event.getPlayer(), gun);
-        }
+        if (DatapackGunCatalog.gunIdOf(gun) == null || DatapackGunnerManager.isGunner(player)) return;
+        // swap_items は結局両手を元に戻す。作業用 display を経由せず、同じ入力だけを渡す。
+        event.setCancelled(true);
+        signalSwap(player);
+        if (score(player, KEYBIND_SWAP, KEYBIND_RELOAD) == KEYBIND_RELOAD) reloadPressed(player, gun);
+    }
+
+    private static void signalSwap(Player player) {
+        player.addScoreboardTag("toisarm.input.swap");
+        player.addScoreboardTag("toisarm.input");
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
@@ -355,6 +410,7 @@ public final class DatapackAmmoTracker implements Runnable, Listener {
     public void onQuit(PlayerQuitEvent event) {
         UUID id = event.getPlayer().getUniqueId();
         seen.remove(id);
+        aimed.remove(id);
         DatapackAmmo.forget(id);
     }
 }
