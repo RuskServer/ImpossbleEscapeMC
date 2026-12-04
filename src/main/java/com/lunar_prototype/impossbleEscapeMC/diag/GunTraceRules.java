@@ -49,12 +49,16 @@ final class GunTraceRules {
 
         /** この tick の状態を渡す。異常があれば、その名前 (詳細つき) を返す */
         List<String> accept(GunTraceSample s) {
+            return accept(s, GunTraceSample.EXPECTED_STRINGS);
+        }
+
+        List<String> accept(GunTraceSample s, int expectedStrings) {
             List<String> out = new ArrayList<>();
             if (!Objects.equals(lastGun, s.gunId())) reset(s.gunId());
 
             if (s.hasFrame() && s.frame() < 0) out.add("frame_negative(" + s.frame() + ")");
             if (!s.hasFrame()) out.add("cmd_missing");
-            else if (s.strings() < GunTraceSample.EXPECTED_STRINGS) out.add("cmd_strings_short(" + s.strings() + ")");
+            else if (s.strings() < expectedStrings) out.add("cmd_strings_short(" + s.strings() + ")");
 
             changedRun = s.animationChanged() == 1 ? changedRun + 1 : 0;
             if (changedRun >= 2) out.add("animation_changed_stuck(id=" + s.animationId() + ")");

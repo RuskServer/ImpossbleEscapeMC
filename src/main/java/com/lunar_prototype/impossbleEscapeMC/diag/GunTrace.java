@@ -116,7 +116,8 @@ public final class GunTrace implements Runnable {
             Deque<GunTraceSample> buffer = history.computeIfAbsent(id, k -> new ArrayDeque<>(HISTORY + 1));
             buffer.addLast(sample);
             while (buffer.size() > HISTORY) buffer.removeFirst();
-            List<String> anomalies = states.computeIfAbsent(id, k -> new GunTraceRules.State()).accept(sample);
+            int expected = com.lunar_prototype.impossbleEscapeMC.item.datapack.DatapackAmmo.expectedModelStrings(gunId, GunTraceSample.EXPECTED_STRINGS);
+            List<String> anomalies = states.computeIfAbsent(id, k -> new GunTraceRules.State()).accept(sample, expected);
             if (!anomalies.isEmpty()) report(player, gunId, anomalies, buffer);
         }
         history.keySet().removeIf(id -> Bukkit.getPlayer(id) == null);

@@ -2,6 +2,7 @@ package com.lunar_prototype.impossbleEscapeMC.ai;
 
 import com.lunar_prototype.impossbleEscapeMC.ai.weapon.DatapackGunProfile;
 import com.lunar_prototype.impossbleEscapeMC.ai.weapon.ScavAmmoSupply;
+import com.lunar_prototype.impossbleEscapeMC.item.datapack.DatapackAmmo;
 import com.mojang.authlib.GameProfile;
 import io.netty.channel.ChannelFutureListener;
 import io.netty.channel.embedded.EmbeddedChannel;
@@ -210,6 +211,7 @@ public final class DatapackGunner {
             setScore("toisarm.ammo_remaining", before + taken);
             // 込められたぶんだけ (満タンとして扱うと、倒された時に落とす銃の弾が増える)
             loadedOnFill = before + taken;
+            syncMagazine(loadedOnFill);
         }
     }
 
@@ -223,6 +225,15 @@ public final class DatapackGunner {
         runSilently("execute as " + handle.getUUID() + " run function " + FILL_MAGAZINE_FUNCTION);
         firedSinceFill = false;
         loadedOnFill = profile.magazineSize();
+        syncMagazine(loadedOnFill);
+    }
+
+    private void syncMagazine(int count) {
+        ScavAmmoSupply supply = ScavAmmoSupply.of(owner.getUniqueId());
+        if (supply == null || !DatapackAmmo.nativeMagazine()) return;
+        var inventory = handle.getBukkitEntity().getInventory();
+        var gun = inventory.getItemInMainHand();
+        if (!gun.getType().isAir()) inventory.setItemInMainHand(DatapackAmmo.withMagazine(gun, count, supply.ammoId()));
     }
 
     /** 撃てる状態 (銃の受け取りと装填が済み、リロード中でなく、弾がある) か */

@@ -124,6 +124,15 @@ public final class DatapackAmmoTracker implements Runnable, Listener {
                 inventory.setItemInOffHand(main);
                 signalSwap(player);
             }
+            if (refreshStoredDisplays && DatapackAmmo.nativeMagazine()) {
+                for (int slot = 0; slot < inventory.getSize(); slot++) {
+                    ItemStack stack = inventory.getItem(slot);
+                    String ammoId = DatapackAmmo.ammoIdOf(stack);
+                    if (ammoId == null) continue;
+                    ItemStack tagged = DatapackAmmo.tagAmmo(stack, ItemRegistry.getAmmo(ammoId));
+                    if (tagged != stack) inventory.setItem(slot, tagged);
+                }
+            }
             update(player);
             if (refreshStoredDisplays) syncStoredGunDisplays(player);
         }
@@ -150,11 +159,12 @@ public final class DatapackAmmoTracker implements Runnable, Listener {
             return;
         }
         ItemStack conditioned = DatapackAmmo.withInstanceId(DatapackGunCondition.ensure(gun));
+        String caliber = DatapackAmmo.caliberOf(gunId);
+        conditioned = DatapackAmmo.migrateMagazine(conditioned, caliber);
         if (conditioned != gun) {
             gun = conditioned;
             player.getInventory().setItemInMainHand(gun);
         }
-        String caliber = DatapackAmmo.caliberOf(gunId);
         boolean limited = DatapackAmmo.hasAmmoFor(caliber);
         String instanceId = DatapackAmmo.instanceId(gun);
 
@@ -163,13 +173,18 @@ public final class DatapackAmmoTracker implements Runnable, Listener {
         Seen previous = seen.get(id);
         // 同じ1丁を持ち続けている時だけ見る (同じ種類の別の銃に持ち替えた差を、リロードや付け替えと取り違えない)
         boolean sameGun = previous != null && previous.instanceId().equals(instanceId);
-        if (limited && sameGun && previous.reloading() && rounds > previous.rounds()) {
+        if (!DatapackAmmo.nativeMagazine() && limited && sameGun && previous.reloading() && rounds > previous.rounds()) {
             gun = loadFromInventory(player, gun, caliber, previous.rounds(), rounds - previous.rounds());
             rounds = rounds(gun);
         }
         // 小さいマガジンに付け替えた: データパックが弾数を新しい容量まで切り詰めるため、あふれたぶんを弾として手元に戻す
         if (limited && sameGun && capacity > 0 && previous.capacity() > capacity && rounds < previous.rounds()) {
-            refund(player, gun, caliber, previous.rounds() - rounds);
+            if (DatapackAmmo.nativeMagazine()) {
+                gun = DatapackAmmo.trimMagazine(gun, (ammo, count) -> giveRounds(player, ammo, count));
+                player.getInventory().setItemInMainHand(gun);
+            } else {
+                refund(player, gun, caliber, previous.rounds() - rounds);
+            }
         }
 
         // データパックは発砲スコアを tick 末尾で消すため、実際の弾数減少を見る。

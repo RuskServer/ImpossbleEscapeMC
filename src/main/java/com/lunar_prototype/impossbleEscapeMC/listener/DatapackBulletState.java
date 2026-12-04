@@ -44,6 +44,10 @@ final class DatapackBulletState {
         if (damage == null || !Double.isFinite(damage) || damage <= 0 || ammoClass == null
                 || pellets == null || pellets < 1 || shooter == null) return null;
         try {
+            for (String tag : bullet.getScoreboardTags()) {
+                AmmoDefinition ammo = com.lunar_prototype.impossbleEscapeMC.item.registry.ItemRegistry.getAmmo(tag);
+                if (ammo != null) return new Shot(UUID.fromString(shooter), BulletDamageModel.baseDamage(ammo), ammo.ammoClass, pellets);
+            }
             return new Shot(UUID.fromString(shooter), damage, ammoClass, pellets);
         } catch (IllegalArgumentException invalid) {
             return null;

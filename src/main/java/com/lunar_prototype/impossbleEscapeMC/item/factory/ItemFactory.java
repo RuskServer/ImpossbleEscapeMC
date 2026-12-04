@@ -213,7 +213,8 @@ public class ItemFactory {
         item.setItemMeta(meta);
 
         // --- Lore (説明欄) の生成 ---
-        return updateLore(item);
+        ItemStack result = updateLore(item);
+        return ammoDef == null ? result : com.lunar_prototype.impossbleEscapeMC.item.datapack.DatapackAmmo.tagAmmo(result, ammoDef);
     }
 
     public static void applyFIR(ItemStack item) {

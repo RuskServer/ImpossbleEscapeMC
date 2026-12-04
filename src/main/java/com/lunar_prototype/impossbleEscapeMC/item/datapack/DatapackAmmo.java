@@ -6,6 +6,7 @@ import com.lunar_prototype.impossbleEscapeMC.item.registry.ItemRegistry;
 import com.lunar_prototype.impossbleEscapeMC.util.PDCKeys;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.component.CustomData;
 import org.bukkit.Bukkit;
@@ -59,11 +60,84 @@ public final class DatapackAmmo {
                 .get(Identifier.fromNamespaceAndPath("toisarm", "data")).getListOrEmpty("gun").compoundStream()
                 .filter(g -> gunId.equals(g.getStringOr("id", "")))
                 .findFirst()
-                .map(g -> g.getCompoundOrEmpty("state").getStringOr("ammo_type", ""))
+                .map(g -> g.getCompoundOrEmpty("state"))
+                .map(state -> state.getStringOr("caliber", state.getStringOr("ammo_type", "")))
                 .orElse("");
         String caliber = raw.isEmpty() ? "" : CALIBER_ALIASES.getOrDefault(raw.toLowerCase(java.util.Locale.ROOT), raw);
         caliberCache.put(gunId, caliber);
         return caliber.isEmpty() ? null : caliber;
+    }
+
+    private static boolean nativeMagazine;
+    private static final Map<String, Integer> modelSlots = new HashMap<>();
+
+    public static int expectedModelStrings(String gunId, int fallback) {
+        return modelSlots.getOrDefault(gunId, fallback);
+    }
+
+    public static boolean nativeMagazine() {
+        return nativeMagazine;
+    }
+
+    /** 登録済みの弾だけを変換する。収納から出した旧スタックも同じ形に揃える。 */
+    public static ItemStack tagAmmo(ItemStack item, AmmoDefinition ammo) {
+        String caliber = upstreamCaliber(ammo);
+        var original = CraftItemStack.unwrap(item);
+        CompoundTag existing = original.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).getUnsafe().getCompoundOrEmpty("toisarm");
+        if (ammo.id.equals(existing.getStringOr("id", "")) && caliber.equals(existing.getStringOr("caliber", ""))) return item;
+        var nms = original.copy();
+        CompoundTag root = nms.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag();
+        CompoundTag tag = root.getCompoundOrEmpty("toisarm");
+        tag.putString("type", "ammo");
+        tag.putString("id", ammo.id);
+        tag.putString("caliber", caliber);
+        root.put("toisarm", tag);
+        nms.set(DataComponents.CUSTOM_DATA, CustomData.of(root));
+        return CraftItemStack.asBukkitCopy(nms);
+    }
+
+    private static String upstreamCaliber(AmmoDefinition ammo) {
+        return switch (ammo.caliber) {
+            case "12x70mm" -> "12ga";
+            case ".45ACP" -> ".45acp";
+            default -> ammo.caliber;
+        };
+    }
+
+    public static ItemStack migrateMagazine(ItemStack gun, String caliber) {
+        if (!nativeMagazine || caliber == null) return gun;
+        var tag = CraftItemStack.unwrap(gun).getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY)
+                .getUnsafe().getCompoundOrEmpty("toisarm");
+        var state = tag.getCompoundOrEmpty("state");
+        int count = state.getIntOr("ammo_remaining", 0);
+        if (count <= 0 || !tag.getListOrEmpty("magazine").isEmpty()) return gun;
+        String ammoId = state.getStringOr(LOADED_AMMO_KEY, "");
+        if (ammoId.isEmpty()) {
+            var reference = ItemRegistry.getReferenceAmmoForCaliber(caliber);
+            if (reference == null) return gun;
+            ammoId = reference.id;
+        }
+        return withMagazine(gun, count, ammoId);
+    }
+
+    /** 容量変更で上流が切り詰めた残数に実際の装弾リストも揃える。 */
+    public static ItemStack trimMagazine(ItemStack gun, java.util.function.BiConsumer<String,Integer> refund) {
+        return editGun(gun, (tag, state) -> {
+            var entries = tag.getListOrEmpty("magazine");
+            int remaining = state.getIntOr("ammo_remaining", 0);
+            for (int i = 0; i < entries.size();) {
+                var entry = entries.getCompoundOrEmpty(i);
+                int count = entry.getIntOr("count", 0);
+                int keep = Math.min(count, remaining);
+                if (count > keep) refund.accept(entry.getStringOr("id", ""), count - keep);
+                remaining -= keep;
+                if (keep == 0) entries.remove(i);
+                else {
+                    entry.putInt("count", keep);
+                    i++;
+                }
+            }
+        });
     }
 
     /** その口径の弾がプラグインに定義されているか (無い口径の銃は、今までどおり弾無しでリロードできる) */
@@ -104,13 +178,33 @@ public final class DatapackAmmo {
 
     /** 込めた弾の種類。まだ込めていなければnull */
     public static String loadedAmmoId(ItemStack gun) {
-        String id = state(gun).getStringOr(LOADED_AMMO_KEY, "");
+        CompoundTag state = state(gun);
+        String id = state.getStringOr(LOADED_AMMO_KEY, "");
+        if (nativeMagazine && gun != null && !gun.getType().isAir()) {
+            if (state.getIntOr("chamber", 0) == 1 && state.contains("chamber_ammo"))
+                return state.getStringOr("chamber_ammo", id);
+            var tag = CraftItemStack.unwrap(gun).getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).getUnsafe();
+            var entries = tag.getCompoundOrEmpty("toisarm").getListOrEmpty("magazine");
+            if (!entries.isEmpty()) return entries.getCompoundOrEmpty("fifo".equals(state.getStringOr("feed_order", "")) ? 0 : entries.size() - 1).getStringOr("id", id);
+        }
         return id.isEmpty() ? null : id;
     }
 
     /** マガジンの弾数と込めた弾の種類を書き換えた銃を返す (state の他の値には触らない) */
     public static ItemStack withMagazine(ItemStack gun, int magazine, String ammoId) {
-        return editState(gun, state -> {
+        return editGun(gun, (tag, state) -> {
+            if (nativeMagazine && ammoId != null) {
+                var entries = new ListTag();
+                if (magazine > 0) {
+                    var entry = new CompoundTag();
+                    entry.putString("id", ammoId);
+                    entry.putInt("count", magazine);
+                    entries.add(entry);
+                }
+                tag.put("magazine", entries);
+                if (state.getIntOr("chamber", 0) == 1 && !state.contains("chamber_ammo"))
+                    state.putString("chamber_ammo", ammoId);
+            }
             state.putInt("ammo_remaining", magazine);
             if (ammoId != null) state.putString(LOADED_AMMO_KEY, ammoId);
         });
@@ -118,7 +212,14 @@ public final class DatapackAmmo {
 
     /** コッキング用に、銃アイテムに記録された薬室状態を更新する。 */
     public static ItemStack withChamber(ItemStack gun, int chamber) {
-        return editState(gun, state -> state.putInt("chamber", chamber));
+        String ammo = chamber > 0 ? loadedAmmoId(gun) : null;
+        return editState(gun, state -> {
+            state.putInt("chamber", chamber);
+            if (nativeMagazine) {
+                if (ammo != null) state.putString("chamber_ammo", ammo);
+                else state.remove("chamber_ammo");
+            }
+        });
     }
 
     /** 銃1丁ごとのID。まだ無ければnull */
@@ -146,11 +247,15 @@ public final class DatapackAmmo {
     }
 
     static ItemStack editState(ItemStack gun, java.util.function.Consumer<CompoundTag> edit) {
+        return editGun(gun, (tag, state) -> edit.accept(state));
+    }
+
+    private static ItemStack editGun(ItemStack gun, java.util.function.BiConsumer<CompoundTag, CompoundTag> edit) {
         net.minecraft.world.item.ItemStack nms = CraftItemStack.asNMSCopy(gun);
         CompoundTag root = nms.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag();
         CompoundTag toisarm = root.getCompoundOrEmpty("toisarm");
         CompoundTag state = toisarm.getCompoundOrEmpty("state");
-        edit.accept(state);
+        edit.accept(toisarm, state);
         toisarm.put("state", state);
         root.put("toisarm", toisarm);
         nms.set(DataComponents.CUSTOM_DATA, CustomData.of(root));
@@ -182,6 +287,32 @@ public final class DatapackAmmo {
     /** データパックが再読み込みされた時 (銃の口径が変わりうる) */
     public static void clearCache() {
         caliberCache.clear();
+        var storage = ((CraftServer) Bukkit.getServer()).getServer().getCommandStorage();
+        var key = Identifier.fromNamespaceAndPath("toisarm", "data");
+        var catalog = storage.get(key);
+        nativeMagazine = !catalog.getListOrEmpty("ammo").isEmpty();
+        modelSlots.clear();
+        if (!nativeMagazine) return;
+        catalog.getListOrEmpty("gun").compoundStream().forEach(gun ->
+                modelSlots.put(gun.getStringOr("id", ""), gun.getListOrEmpty("attachment").size()));
+        var entries = catalog.getListOrEmpty("ammo");
+        var known = entries.compoundStream().map(entry -> entry.getStringOr("id", "")).collect(java.util.stream.Collectors.toSet());
+        CompoundTag updated = null;
+        for (String id : ItemRegistry.getAmmoIds()) {
+            if (known.contains(id)) continue;
+            if (updated == null) updated = catalog.copy();
+            AmmoDefinition ammo = ItemRegistry.getAmmo(id);
+            var entry = new CompoundTag();
+            entry.putString("id", id);
+            var display = new CompoundTag();
+            display.putString("text", ammo.displayName);
+            entry.putString("caliber", upstreamCaliber(ammo));
+            entry.putString("cmd", "default");
+            entry.put("display_name", display);
+            entry.put("modifier", new ListTag());
+            updated.getListOrEmpty("ammo").add(entry);
+        }
+        if (updated != null) storage.set(key, updated);
     }
 
     static CompoundTag state(ItemStack gun) {
