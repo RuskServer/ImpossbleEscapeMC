@@ -62,6 +62,9 @@ final class LootCatalog {
                 item("eotech_xps2", 15.0),
                 // データパック側に装着先のある通常品のみ。無限マガジン・無反動グリップは除外。
                 item("pso_1", 8.0),
+                item("tactical_angle_grip", 8.0),
+                item("modular_vertical_grip", 8.0),
+                item("m4a1_tactical_barrel", 4.0),
                 item("2_stage_suppressor", 8.0),
                 item("9x39mm_30round_magazine", 8.0),
                 item("uzi_short_magazine", 5.0),

@@ -86,8 +86,9 @@ public final class QuestlineMigrationTest {
         QuestlineMigration.migrate(every);
         int grants=0;
         for(var trader:all)for(var item:trader.items)if(item.requiredQuestId!=null) {
-            if (trader.id.equals("pharmakon") && item.itemId.equals("ifak")) {
-                check(!every.hasRetainedTradeUnlock(item.retainedUnlockKey), "new IFAK sale is not a legacy entitlement");
+            if (java.util.Set.of("pharmakon:cash:ifak", "kovacs:cash:tactical_angle_grip",
+                    "kovacs:cash:modular_vertical_grip", "kovacs:cash:m4a1_tactical_barrel").contains(item.retainedUnlockKey)) {
+                check(!every.hasRetainedTradeUnlock(item.retainedUnlockKey), "new sale is not a legacy entitlement: "+item.retainedUnlockKey);
                 continue;
             }
             grants++;check(every.hasRetainedTradeUnlock(item.retainedUnlockKey),"legacy table covers "+item.retainedUnlockKey);

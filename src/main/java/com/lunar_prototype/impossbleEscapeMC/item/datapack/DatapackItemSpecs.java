@@ -33,6 +33,9 @@ public final class DatapackItemSpecs {
     private static final Map<String, Integer> ATTACHMENT_WEIGHTS = Map.ofEntries(
             Map.entry("eotech_xps2", 320),
             Map.entry("pso_1", 600),
+            Map.entry("tactical_angle_grip", 120),
+            Map.entry("modular_vertical_grip", 160),
+            Map.entry("m4a1_tactical_barrel", 550),
             Map.entry("2_stage_suppressor", 450),
             Map.entry("svd_long_barrel", 600),
             Map.entry("scar_h_drum_magazine", 900),

@@ -48,6 +48,8 @@ final class QuestCatalog {
                 .requiresQuest("field_deployment")
                 .requiresLevel(1)
                 .handInFir("scraps", 5).handInFir("wrench", 1).handInFir("screwdriver", 1)
+                .unlockTrade(KOVACS, "tactical_angle_grip")
+                .unlockTrade(KOVACS, "modular_vertical_grip")
                 .money(15000).exp(1400).build());
         quests.add(new QuestBuilder(module, "kovacs_small_deal")
                 .trader(KOVACS).name("小さな取引")
@@ -382,6 +384,7 @@ final class QuestCatalog {
                 .requiresLevel(5)
                 .kill("SCAV", 8).onMap(COAST).extractAny(1)
                 .unlockTrade(KOVACS, "m4a1")
+                .unlockTrade(KOVACS, "m4a1_tactical_barrel")
                 .money(32000).exp(3450).build());
         quests.add(new QuestBuilder(module, "bastion_coastal_warehouses")
                 .trader(BASTION).name("物資を置く場所")
