@@ -10,7 +10,6 @@ import com.lunar_prototype.impossbleEscapeMC.ImpossbleEscapeMC;
 import com.lunar_prototype.impossbleEscapeMC.modules.core.PlayerDataModule;
 import com.lunar_prototype.impossbleEscapeMC.modules.quest.QuestAutoHandIn;
 import com.lunar_prototype.impossbleEscapeMC.modules.quest.QuestModule;
-import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
@@ -50,7 +49,7 @@ final class RaidRadio {
             if(alert.start(now,state.idle(now))) {
                 state.urgent(now,RaidBossAlertState.DURATION);
                 p.playSound(p,BOSS,SoundCategory.MASTER,.9f,1f);
-                Messages.chat(p,"iem.raid.boss_activity",MessageText.of("iem.raid.boss_activity",alert.name()));
+                RaidCaption.BOSS.start(p, plugin);
             }
             return;
         }
@@ -62,7 +61,7 @@ final class RaidRadio {
             zoneNames.put(p.getUniqueId(),zone.name());
             Messages.chat(p, "iem.raid.raidradio.tick.notice_001", MessageText.of("iem.raid.raidradio.tick.notice_001", MessageText.payload(MessageText.of("iem.raid.raidradio.tick.notice_001.text_01", zone.name()).color(NamedTextColor.GOLD))));
         }
-        if(state.takeZone(now))play(p,ZONE,"そこは交戦報告の多い区域だ。周囲をよく確認しろ。");
+        if(state.takeZone(now))play(p, ZONE, RaidCaption.ZONE);
     }
     void discovered(Player p,ItemStack item) {
         if(!enabled||p.isDead()||p.getGameMode()==GameMode.SPECTATOR||!map.isWorld(p.getWorld()))return;
@@ -75,14 +74,15 @@ final class RaidRadio {
         com.lunar_prototype.impossbleEscapeMC.item.factory.ItemFactory.applyFIR(eligible);
         if(data!=null&&QuestAutoHandIn.usable(data,quests,eligible)
                 &&state(p).discover(QuestAutoHandIn.itemIdOf(eligible),Bukkit.getCurrentTick()))
-            play(p,ITEM,"それが探してたものだ。なくさずに持って帰ってくれ。");
+            play(p, ITEM, RaidCaption.ITEM);
     }
-    private void play(Player p,String sound,String subtitle) {
+    private void play(Player p,String sound,RaidCaption subtitle) {
         p.playSound(p,sound,SoundCategory.MASTER,0.9f,1.0f);
-        Messages.chat(p, "iem.raid.raidradio.play.notice_001", MessageText.of("iem.raid.raidradio.play.notice_001", MessageText.payload(MessageText.of("iem.raid.raidradio.play.notice_001.text_01").color(NamedTextColor.GRAY).append(Component.text(subtitle,NamedTextColor.WHITE)))));
+        subtitle.start(p, plugin);
     }
     void urgent(Player p,int duration) {
         if(!enabled)return;
+        RaidCaption.clear(p, plugin);
         p.stopSound(ITEM,SoundCategory.MASTER);p.stopSound(ZONE,SoundCategory.MASTER);
         cancelBoss(p);
         state(p).urgent(Bukkit.getCurrentTick(),duration);
@@ -100,18 +100,20 @@ final class RaidRadio {
     void preview(Player p,String kind) {
         if(!enabled){Messages.chat(p, "iem.raid.raidradio.preview.notice_001", MessageText.of("iem.raid.raidradio.preview.notice_001", MessageText.payload(MessageText.of("iem.raid.raidradio.preview.notice_001.text_01").color(NamedTextColor.YELLOW))));return;}
         if(kind.equals("boss")) {
+            RaidCaption.clear(p, plugin);
             p.stopSound(ITEM,SoundCategory.MASTER);p.stopSound(ZONE,SoundCategory.MASTER);cancelBoss(p);
             bossStates.put(p.getUniqueId(),new RaidBossAlertState(boss==null?"高価値目標":boss.name(),Bukkit.getCurrentTick(),true));
         }
         else if(kind.equals("zone")){zoneNames.put(p.getUniqueId(),"区域表示テスト");state(p).previewZone(Bukkit.getCurrentTick());}
         else if(state(p).discover("preview-"+Bukkit.getCurrentTick(),Bukkit.getCurrentTick()))
-            play(p,ITEM,"それが探してたものだ。なくさずに持って帰ってくれ。");
+            play(p, ITEM, RaidCaption.ITEM);
     }
     void clear(){states.clear();zoneNames.clear();bossStates.clear();}
     void remove(Player p) {
         cancelBoss(p);
         zoneNames.remove(p.getUniqueId());
         var state=states.get(p.getUniqueId());if(state!=null)state.suspend();
+        RaidCaption.clear(p, plugin);
         p.stopSound(ITEM,SoundCategory.MASTER);p.stopSound(ZONE,SoundCategory.MASTER);
     }
 }
