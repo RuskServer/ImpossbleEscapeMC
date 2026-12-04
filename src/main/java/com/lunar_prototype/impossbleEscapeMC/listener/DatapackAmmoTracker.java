@@ -354,7 +354,7 @@ public final class DatapackAmmoTracker implements Runnable, Listener {
     }
 
     /*
-     * リロードキーを押した時: マガジンが満タンなら込めている弾を見せる (弾薬チェック)、弾が無ければそう伝える。
+     * リロードキーを押した時: マガジンが満タンなら込めている弾を見せる (弾薬チェック)。
      * データパックは、持ち替えキー (F) を「銃がオフハンドに来た」、ドロップキー (Q) を「銃を落とした」で検知してリロードにするため、
      * 同じ操作をBukkitのイベントで受ける。どちらがリロードかはプレイヤーのデータパック設定に従う
      */
@@ -389,7 +389,7 @@ public final class DatapackAmmoTracker implements Runnable, Listener {
     }
 
     /**
-     * リロードキーを押した時に出す文。満タンなら込めている弾と弾数、弾が無ければその口径、それ以外 (普通にリロードが始まる) はnull
+     * リロードキーを押した時に出す文。満タンなら込めている弾と弾数を表示する。弾切れは旧版のデータパックでのみ補う。
      */
     static Component reloadPressMessage(Player player, ItemStack gun) {
         if (DatapackGunCondition.isJammed(gun)) {
@@ -415,7 +415,8 @@ public final class DatapackAmmoTracker implements Runnable, Listener {
                     .append(Component.text(name, nameColor))
                     .append(MessageText.of("iem.combat.datapackammotracker.reloadpressmessage.support_003", count, DatapackGunCondition.durability(gun), DatapackGunCondition.MAX_DURABILITY).color(NamedTextColor.GRAY));
         }
-        if (DatapackAmmo.hasAmmoFor(caliber) && DatapackAmmo.findAmmo(player, caliber).isEmpty()) {
+        // 現行Toisは request_reload で所持弾を確認し、弾切れを自身で表示する。
+        if (!DatapackAmmo.nativeMagazine() && DatapackAmmo.hasAmmoFor(caliber) && DatapackAmmo.findAmmo(player, caliber).isEmpty()) {
             return MessageText.of("iem.combat.datapackammotracker.reloadpressmessage.support_004", caliber).color(NamedTextColor.RED);
         }
         return null;

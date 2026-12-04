@@ -71,6 +71,8 @@ public final class DatapackAttachments {
                 .findFirst().orElse(null);
         if (gun == null) return slots;
         gun.getListOrEmpty("attachment").compoundStream().forEach(slot -> {
+            // Tois は薬室の弾種をモデル用のスロットとしても保持する。
+            if ("ammo".equals(slot.getStringOr("slot", ""))) return;
             List<Option> options = new ArrayList<>();
             slot.getListOrEmpty("list").compoundStream().forEach(option -> {
                 List<Modifier> modifiers = new ArrayList<>();

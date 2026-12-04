@@ -296,23 +296,68 @@ public final class DatapackAmmo {
         catalog.getListOrEmpty("gun").compoundStream().forEach(gun ->
                 modelSlots.put(gun.getStringOr("id", ""), gun.getListOrEmpty("attachment").size()));
         var entries = catalog.getListOrEmpty("ammo");
-        var known = entries.compoundStream().map(entry -> entry.getStringOr("id", "")).collect(java.util.stream.Collectors.toSet());
-        CompoundTag updated = null;
+        ListTag updated = entries.copy();
+        Map<String, CompoundTag> byId = new HashMap<>();
+        updated.compoundStream().forEach(entry -> byId.put(entry.getStringOr("id", ""), entry));
         for (String id : ItemRegistry.getAmmoIds()) {
-            if (known.contains(id)) continue;
-            if (updated == null) updated = catalog.copy();
             AmmoDefinition ammo = ItemRegistry.getAmmo(id);
-            var entry = new CompoundTag();
-            entry.putString("id", id);
-            var display = new CompoundTag();
-            display.putString("text", ammo.displayName);
-            entry.putString("caliber", upstreamCaliber(ammo));
-            entry.putString("cmd", "default");
-            entry.put("display_name", display);
-            entry.put("modifier", new ListTag());
-            updated.getListOrEmpty("ammo").add(entry);
+            String profile = penetrationProfile(ammo);
+            // .45ACP AP のように上流と同じIDなら上流の定義そのものを使う。
+            if (id.equals(profile) && byId.containsKey(id)) continue;
+            CompoundTag entry = byId.get(id);
+            if (entry == null) {
+                entry = new CompoundTag();
+                entry.putString("id", id);
+                var display = new CompoundTag();
+                display.putString("text", ammo.displayName);
+                entry.putString("caliber", upstreamCaliber(ammo));
+                entry.putString("cmd", "default");
+                entry.put("display_name", display);
+                updated.add(entry);
+            }
+            // 旧版で登録済みの弾も更新する。上流の対人性能などはコピーしない。
+            ListTag modifiers = entry.getListOrEmpty("modifier").copy();
+            modifiers.removeIf(tag -> tag instanceof CompoundTag m
+                    && "state.bullet_penetration".equals(m.getStringOr("entry", "")));
+            CompoundTag template = byId.get(profile);
+            if (template != null) {
+                template.getListOrEmpty("modifier").compoundStream()
+                        .filter(m -> "state.bullet_penetration".equals(m.getStringOr("entry", "")))
+                        .forEach(m -> modifiers.add(m.copy()));
+            }
+            entry.put("modifier", modifiers);
         }
-        if (updated != null) storage.set(key, updated);
+        if (!entries.equals(updated)) {
+            CompoundTag result = catalog.copy();
+            result.put("ammo", updated);
+            storage.set(key, result);
+        }
+    }
+
+    /** 遮蔽物への効果は弾種で指定し、防具のクラスとは独立させる。12ゲージは全種散弾。 */
+    private static String penetrationProfile(AmmoDefinition ammo) {
+        String prefix = switch (ammo.caliber) {
+            case "5.45x39mm" -> "5.45";
+            case "5.56x45mm" -> "5.56";
+            case "7.62x51mm" -> "7.62";
+            case "7.62x54mmR" -> "7.62x54r";
+            case "9x39mm" -> "9x39";
+            case "9x19mm" -> "9x19";
+            case ".45ACP" -> "45acp";
+            default -> "";
+        };
+        if ("12x70mm".equals(ammo.caliber)) return "12ga_buckshot";
+        if (prefix.isEmpty()) return "";
+        boolean ap = switch (ammo.id) {
+            case "545x39_pp", "545x39_bs", "545x39_7n55",
+                 "556x45_m855", "556x45_m855a2", "556x45_lancer",
+                 "762x51_m80a2", "762x51_lancer", "762x54r_7n44", "762x54r_7n58",
+                 "9x39_sp6", "9x39_7n45", "9x39_7n56",
+                 "9x19_ap63", "9x19_7n21", "9x19_pbpm", "9x19_lancer",
+                 "45acp_ap", "45acp_m1302", "45acp_lancer" -> true;
+            default -> false;
+        };
+        return prefix + (ap ? "_ap" : "_standard");
     }
 
     static CompoundTag state(ItemStack gun) {
