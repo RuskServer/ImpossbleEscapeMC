@@ -94,7 +94,6 @@ final class RaidHud {
     private final RaidRadio radio;
     private final List<RaidMap.ExtractionPoint> extractions;
     private final Map<UUID, BossBar> bars = new HashMap<>();
-    private final Map<UUID, Integer> captionRows = new HashMap<>();
     private BukkitTask task;
     private int timeLeft;
 
@@ -117,7 +116,6 @@ final class RaidHud {
 
     void hide(Player player) {
         if(radio!=null)radio.remove(player);
-        captionRows.remove(player.getUniqueId());
         BossBar bar = bars.remove(player.getUniqueId());
         if (bar != null) player.hideBossBar(bar);
     }
@@ -129,7 +127,6 @@ final class RaidHud {
             if (player != null) {player.hideBossBar(entry.getValue());if(radio!=null)radio.remove(player); }
         }
         bars.clear();
-        captionRows.clear();
         if(radio!=null)radio.clear();
         if (task != null) task.cancel();
         task = null;
@@ -167,15 +164,11 @@ final class RaidHud {
             if (data != null) collectQuestTargets(data, here, quests);
         }
         RadioSubtitlePage caption = RaidCaption.current(player, plugin);
-        UUID id = player.getUniqueId();
-        boolean inSearch = com.lunar_prototype.impossbleEscapeMC.loot.SearchGUI.setRadioSubtitle(player, caption);
-        if (caption == null) captionRows.remove(id);
-        else if (inSearch) {
-            captionRows.put(id, player.getOpenInventory().getTopInventory().getSize() / 9);
+        if (com.lunar_prototype.impossbleEscapeMC.loot.SearchGUI.setRadioSubtitle(player, caption)) {
             caption = null;
         }
         return compose(here.getYaw(), targets, quests, timeLeft,
-                OperationHintHud.raidHint(player, plugin),radio==null?-1:radio.frame(player),radio==null?null:radio.zoneName(player),radio==null?-1:radio.bossFrame(player),radio==null?null:radio.bossName(player),caption,captionRows.getOrDefault(id, 3));
+                OperationHintHud.raidHint(player, plugin),radio==null?-1:radio.frame(player),radio==null?null:radio.zoneName(player),radio==null?-1:radio.bossFrame(player),radio==null?null:radio.bossName(player),caption);
     }
 
     /** 受けているクエストの、まだ着いていない到達の目標のうち、このワールドの物への水平の差 {dx, dz} */
@@ -223,11 +216,11 @@ final class RaidHud {
     }
     static Component compose(double yaw,List<double[]> targets,List<double[]> quests,int timeLeft,
                              OperationHintHud.Hint hint,int alertFrame,String zoneName,int bossFrame,String bossName) {
-        return compose(yaw,targets,quests,timeLeft,hint,alertFrame,zoneName,bossFrame,bossName,null,3);
+        return compose(yaw,targets,quests,timeLeft,hint,alertFrame,zoneName,bossFrame,bossName,null);
     }
 
     private static Component compose(double yaw,List<double[]> targets,List<double[]> quests,int timeLeft,
-                             OperationHintHud.Hint hint,int alertFrame,String zoneName,int bossFrame,String bossName,RadioSubtitlePage caption,int rows) {
+                             OperationHintHud.Hint hint,int alertFrame,String zoneName,int bossFrame,String bossName,RadioSubtitlePage caption) {
         Line line = new Line();
         // アトラスの上限に合わせて左右に分割する。
         line.glyph(0, BG, 180, HUD_NO_SHADOW);
@@ -281,7 +274,7 @@ final class RaidHud {
         }
         if (caption != null) {
             Style style = Style.empty().font(caption.font(false))
-                    .color(TextColor.color(231, 220 + rows, 238)).shadowColor(ShadowColor.none());
+                    .color(TextColor.color(233, 237, 238)).shadowColor(ShadowColor.none());
             for (int side = 0; side < 2; side++) {
                 int width = RadioSubtitlePage.HALF_WIDTH;
                 line.glyph(CENTER - width + side * width, caption.glyph(0, side), width, style);
