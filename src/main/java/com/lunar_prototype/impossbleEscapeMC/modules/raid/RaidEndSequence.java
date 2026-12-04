@@ -1,14 +1,10 @@
 package com.lunar_prototype.impossbleEscapeMC.modules.raid;
 
-import com.lunar_prototype.impossbleEscapeMC.api.message.Messages;
-import com.lunar_prototype.impossbleEscapeMC.api.message.MessageText;
 
 import com.lunar_prototype.impossbleEscapeMC.ImpossbleEscapeMC;
 import com.lunar_prototype.impossbleEscapeMC.effect.EmpSkySignal;
 import com.lunar_prototype.impossbleEscapeMC.effect.ScreenEffectService;
 import net.kyori.adventure.key.Key;
-import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Sound;
@@ -44,7 +40,7 @@ public final class RaidEndSequence {
     private static final String SOUND_EAR_RINGING = "iem:raid_end.ear_ringing";
     private static final String SOUND_ELECTRIC_SHORT = "iem:raid_end.electric_short";
     private static final String SOUND_AMBIENCE = "iem:raid_end.ambience";
-    // セリフ: クライアントは日本語の無線、国連軍はロシア語 (拡声器の放送と、傍受した無線)。チャットに日本語の字幕を出す
+    // セリフ: クライアントは日本語の無線、国連軍はロシア語 (拡声器の放送と、傍受した無線)。音声に合わせて字幕を出す
     private static final String VOICE_CLIENT_WARNING = "iem:raid_end.voice.client_warning";
     private static final String VOICE_CLIENT_EMP_CUT = "iem:raid_end.voice.client_emp_cut";
     private static final String VOICE_UN_BROADCAST = "iem:raid_end.voice.un_broadcast";
@@ -189,9 +185,8 @@ public final class RaidEndSequence {
     }
 
     private void sendWarning(Player player) {
-        Messages.chat(player, "iem.raid.raidendsequence.sendwarning.notice_001", MessageText.of("iem.raid.raidendsequence.sendwarning.notice_001", MessageText.payload(MessageText.of("iem.raid.raidendsequence.sendwarning.notice_001.text_01").color(NamedTextColor.GRAY)
-                .append(MessageText.of("iem.raid.raidendsequence.sendwarning.notice_001.text_02").color(NamedTextColor.WHITE)))));
         if(radio!=null)radio.urgent(player,200);
+        RaidCaption.WARNING.start(player, plugin);
         player.playSound(player, VOICE_CLIENT_WARNING, SoundCategory.MASTER, 1.0f, 1.0f);
         audible.add(player.getUniqueId());
     }
@@ -210,9 +205,9 @@ public final class RaidEndSequence {
         later(player, UN_BROADCAST_DELAY_TICKS, p -> {
             p.stopSound(SOUND_SIREN);
             p.stopSound(SOUND_HUM);
+            if (radio != null) radio.urgent(p, UN_BROADCAST_TICKS);
             p.playSound(p, VOICE_UN_BROADCAST, SoundCategory.MASTER, 1.0f, 1.0f);
-            Messages.chat(p, "iem.raid.raidendsequence.startprecursor.notice_001", MessageText.of("iem.raid.raidendsequence.startprecursor.notice_001", MessageText.payload(MessageText.of("iem.raid.raidendsequence.startprecursor.notice_001.text_01").color(NamedTextColor.GOLD)
-                    .append(MessageText.of("iem.raid.raidendsequence.startprecursor.notice_001.text_02").color(NamedTextColor.YELLOW)))));
+            RaidCaption.BROADCAST.start(p, plugin);
         });
         later(player, UN_BROADCAST_DELAY_TICKS + UN_BROADCAST_TICKS, p -> {
             if (!detonated) p.playSound(siren, SOUND_SIREN, SoundCategory.MASTER, SIREN_VOLUME, 1.0f);
@@ -224,9 +219,9 @@ public final class RaidEndSequence {
         EmpSkySignal.start(player);
         audible.add(player.getUniqueId());
         player.playSound(player, Sound.ENTITY_FIREWORK_ROCKET_LAUNCH, SoundCategory.MASTER, 0.8f, 0.5f);
+        if (radio != null) radio.urgent(player, 43);
         player.playSound(player, VOICE_UN_MISSILE_LAUNCH, SoundCategory.MASTER, 1.0f, 1.0f);
-        Messages.chat(player, "iem.raid.raidendsequence.launchmissiles.notice_001", MessageText.of("iem.raid.raidendsequence.launchmissiles.notice_001", MessageText.payload(MessageText.of("iem.raid.raidendsequence.launchmissiles.notice_001.text_01").color(NamedTextColor.GOLD)
-                .append(MessageText.of("iem.raid.raidendsequence.launchmissiles.notice_001.text_02").color(NamedTextColor.YELLOW)))));
+        RaidCaption.MISSILES.start(player, plugin);
         later(player, MISSILE_FLIGHT_TICKS, this::detonate);
     }
 
@@ -243,13 +238,12 @@ public final class RaidEndSequence {
         later(player, EMP_VOICE_DELAY_TICKS, p -> {
             if(radio!=null)radio.urgent(p,140);
             p.playSound(p, VOICE_CLIENT_EMP_CUT, SoundCategory.MASTER, 1.0f, 1.0f);
-            Messages.chat(p, "iem.raid.raidendsequence.detonate.notice_001", MessageText.of("iem.raid.raidendsequence.detonate.notice_001", MessageText.payload(MessageText.of("iem.raid.raidendsequence.detonate.notice_001.text_01").color(NamedTextColor.GRAY)
-                    .append(MessageText.of("iem.raid.raidendsequence.detonate.notice_001.text_02").color(NamedTextColor.WHITE)))));
+            RaidCaption.EMP.start(p, plugin);
         });
         later(player, ELECTRIC_SHORT_DELAY_TICKS,
                 p -> p.playSound(p, SOUND_ELECTRIC_SHORT, SoundCategory.MASTER, 0.8f, 1.0f));
         later(player, STATIC_MESSAGE_DELAY_TICKS,
-                p -> Messages.chat(p, "iem.raid.raidendsequence.detonate.notice_002", MessageText.of("iem.raid.raidendsequence.detonate.notice_002", MessageText.payload(MessageText.of("iem.raid.raidendsequence.detonate.notice_002.text_01").color(NamedTextColor.DARK_GRAY)))));
+                p -> RaidCaption.STATIC.start(p, plugin));
         later(player, AMBIENCE_DELAY_TICKS,
                 p -> p.playSound(p, SOUND_AMBIENCE, SoundCategory.AMBIENT, 1.0f, 1.0f));
     }
@@ -274,7 +268,8 @@ public final class RaidEndSequence {
         }
     }
 
-    private static void stopSounds(Player player) {
+    private void stopSounds(Player player) {
+        RaidCaption.clear(player, plugin);
         for (String sound : SOUNDS) {
             player.stopSound(sound);
         }

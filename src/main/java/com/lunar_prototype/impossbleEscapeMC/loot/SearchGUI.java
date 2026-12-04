@@ -1,10 +1,10 @@
 package com.lunar_prototype.impossbleEscapeMC.loot;
 
+import com.lunar_prototype.impossbleEscapeMC.gui.RadioSubtitlePage;
 import com.lunar_prototype.impossbleEscapeMC.core.di.annotations.Service;
 import com.lunar_prototype.impossbleEscapeMC.core.di.annotations.Inject;
 import com.lunar_prototype.impossbleEscapeMC.core.lifecycle.Startable;
 import com.lunar_prototype.impossbleEscapeMC.core.lifecycle.Stoppable;
-import org.bukkit.plugin.java.JavaPlugin;
 import com.lunar_prototype.impossbleEscapeMC.api.message.Messages;
 import com.lunar_prototype.impossbleEscapeMC.api.message.MessageText;
 
@@ -106,6 +106,8 @@ public class SearchGUI implements Listener, Stoppable {
         private final Map<Integer, LootSearchAnimation.Frame> searchFrames = new HashMap<>();
         private final Map<Integer, int[]> waves = new HashMap<>();
         private com.lunar_prototype.impossbleEscapeMC.gui.InventoryPanel.Bag bag;
+        private RadioSubtitlePage subtitle;
+
         public SearchHolder(Object source, Inventory liveInventory) {
             this.source = source;
             this.liveInventory = liveInventory;
@@ -302,6 +304,16 @@ public class SearchGUI implements Listener, Stoppable {
         return item;
     }
 
+    /** HUDから呼ぶ。ページが変わったときだけ漁り画面を描き直す。 */
+    public static boolean setRadioSubtitle(Player player, RadioSubtitlePage page) {
+        if (!(player.getOpenInventory().getTopInventory().getHolder() instanceof SearchHolder holder)) return false;
+        if (!java.util.Objects.equals(holder.subtitle, page)) {
+            holder.subtitle = page;
+            refreshTitle(player, holder.bag);
+        }
+        return true;
+    }
+
     /** バックパック表示の切替と衝撃波で、同じタイトルを組み立てる。 */
     public static void refreshTitle(Player player, com.lunar_prototype.impossbleEscapeMC.gui.InventoryPanel.Bag bag) {
         Inventory top = player.getOpenInventory().getTopInventory();
@@ -324,6 +336,16 @@ public class SearchGUI implements Listener, Stoppable {
             line.moveTo((slot % 9) * 18 - 24).glyph(net.kyori.adventure.key.Key.key("iem:search"),
                     (char) (0xE000 + (slot / 9) * 6 + frame), 64,
                     net.kyori.adventure.text.format.TextColor.color(rgb), null, null);
+        }
+        if (holder.subtitle != null) {
+            int rows = top.getSize() / 9;
+            var font = holder.subtitle.font(true);
+            for (int side = 0; side < 2; side++) {
+                char glyph = holder.subtitle.glyph(rows - 1, side);
+                int width = RadioSubtitlePage.HALF_WIDTH;
+                line.moveTo(80 - width + side * width).glyph(font, glyph, width,
+                        net.kyori.adventure.text.format.NamedTextColor.WHITE, null, null);
+            }
         }
         com.lunar_prototype.impossbleEscapeMC.gui.OpenTitle.set(player,
                 line.build().shadowColor(net.kyori.adventure.text.format.ShadowColor.none()));
