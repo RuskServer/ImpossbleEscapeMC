@@ -178,13 +178,18 @@ public final class DatapackAmmoTracker implements Runnable, Listener {
             rounds = rounds(gun);
         }
         // 小さいマガジンに付け替えた: データパックが弾数を新しい容量まで切り詰めるため、あふれたぶんを弾として手元に戻す
-        if (limited && sameGun && capacity > 0 && previous.capacity() > capacity && rounds < previous.rounds()) {
-            if (DatapackAmmo.nativeMagazine()) {
-                gun = DatapackAmmo.trimMagazine(gun, (ammo, count) -> giveRounds(player, ammo, count));
+        boolean smallerMagazine = limited && sameGun && capacity > 0 && previous.capacity() > capacity
+                && rounds < previous.rounds();
+        if (DatapackAmmo.nativeMagazine()) {
+            ItemStack trimmed = DatapackAmmo.trimMagazine(gun, (ammo, count) -> {
+                if (smallerMagazine) giveRounds(player, ammo, count);
+            });
+            if (trimmed != gun) {
+                gun = trimmed;
                 player.getInventory().setItemInMainHand(gun);
-            } else {
-                refund(player, gun, caliber, previous.rounds() - rounds);
             }
+        } else if (smallerMagazine) {
+            refund(player, gun, caliber, previous.rounds() - rounds);
         }
 
         // データパックは発砲スコアを tick 末尾で消すため、実際の弾数減少を見る。

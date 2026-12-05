@@ -120,24 +120,34 @@ public final class DatapackAmmo {
         return withMagazine(gun, count, ammoId);
     }
 
-    /** 容量変更で上流が切り詰めた残数に実際の装弾リストも揃える。 */
-    public static ItemStack trimMagazine(ItemStack gun, java.util.function.BiConsumer<String,Integer> refund) {
-        return editGun(gun, (tag, state) -> {
-            var entries = tag.getListOrEmpty("magazine");
-            int remaining = state.getIntOr("ammo_remaining", 0);
-            for (int i = 0; i < entries.size();) {
-                var entry = entries.getCompoundOrEmpty(i);
-                int count = entry.getIntOr("count", 0);
-                int keep = Math.min(count, remaining);
-                if (count > keep) refund.accept(entry.getStringOr("id", ""), count - keep);
-                remaining -= keep;
-                if (keep == 0) entries.remove(i);
-                else {
-                    entry.putInt("count", keep);
-                    i++;
-                }
+    /** Toi は残数だけをクランプする。装填前に古い内訳の余剰も取り除く。 */
+    public static ItemStack trimMagazine(ItemStack gun, java.util.function.BiConsumer<String, Integer> onExcess) {
+        var tag = CraftItemStack.unwrap(gun).getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY)
+                .getUnsafe().getCompoundOrEmpty("toisarm");
+        int remaining = tag.getCompoundOrEmpty("state").getIntOr("ammo_remaining", -1);
+        var entries = tag.getListOrEmpty("magazine");
+        if (remaining < 0) return gun;
+        long total = 0;
+        for (int i = 0; i < entries.size(); i++) {
+            total += entries.getCompoundOrEmpty(i).getIntOr("count", 0);
+        }
+        if (total <= remaining) return gun;
+        return editGun(gun, (copy, state) -> trimEntries(copy.getListOrEmpty("magazine"), remaining, onExcess));
+    }
+
+    static void trimEntries(ListTag entries, int remaining, java.util.function.BiConsumer<String, Integer> onExcess) {
+        for (int i = 0; i < entries.size();) {
+            var entry = entries.getCompoundOrEmpty(i);
+            int count = entry.getIntOr("count", 0);
+            int keep = Math.min(count, remaining);
+            if (count > keep) onExcess.accept(entry.getStringOr("id", ""), count - keep);
+            remaining -= keep;
+            if (keep == 0) entries.remove(i);
+            else {
+                entry.putInt("count", keep);
+                i++;
             }
-        });
+        }
     }
 
     /** その口径の弾がプラグインに定義されているか (無い口径の銃は、今までどおり弾無しでリロードできる) */
