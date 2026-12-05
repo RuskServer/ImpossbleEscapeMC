@@ -67,7 +67,7 @@ public final class MessageServiceTest {
         p.handler=e->e.setMessage(Component.text("changed"));
         service.send(en,KEY,BODY,ORIGIN).toCompletableFuture().join();var last=p.after.getLast();
         check(last.getDefinition().key().equals(KEY)&&last.getOriginalContent().equals(BODY),"immutable identity and original");
-        check(MessageCatalogTest.plain(last.getRenderedContent().text()).equals("changed"),"replacement before rendering");
+        check(MessageCatalogTest.plain(last.getRenderedContent().text()).equals("│ changed"),"replacement before rendering");
         p.handler=e->{p.offline.add(jp);};
         check(service.send(jp,KEY,BODY,ORIGIN).toCompletableFuture().join().getFirst().status()==OFFLINE,"disconnect during event rechecked");p.offline.remove(jp);
         p.handler=e->{};p.fail=jp;

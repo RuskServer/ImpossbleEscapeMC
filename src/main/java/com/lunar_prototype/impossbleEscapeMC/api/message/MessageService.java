@@ -87,6 +87,7 @@ public final class MessageService implements AutoCloseable {
                     MessageContent modified=event.getContent();
                     // 明示的な翻訳はGUIなどの自動翻訳の有無に依存しない。
                     Component text=render(modified.text(),locale,dictionary);
+                    if (definition.channel()==MessageChannel.CHAT) text=ChatAppearance.format(text,definition.level());
                     Component subtitle=render(modified.subtitle(),locale,dictionary);
                     rendered=new MessageContent(text,subtitle,modified.times());
                     platform.deliver(recipient,definition.channel(),rendered);status=MessageResult.Status.DISPATCHED;
